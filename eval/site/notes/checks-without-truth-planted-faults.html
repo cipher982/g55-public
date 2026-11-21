@@ -29,8 +29,8 @@
 <p><strong>The whole-track fitter.</strong> For standing things it works: stop signs within 15 % of the fitted range in 0.79 to 0.98 of results by distance band on held-out drives, with 68 % intervals covering 0.74 to 0.77; parked vehicles 0.73 to 0.94, intervals covering 0.55 to 0.61. The sign truth is itself a bearings fit, so this is agreement, not a survey. For moving vehicles it fails. A vehicle in steady motion cannot be separated from the truck's own motion, so bearing change anchors nothing (1 of 4,565 windows accepted; median spread 3 ln). The standing fit accepts moving vehicles anyway and reports a tight, wrong answer: implied car height has a median of 0.92 m over 46 drives. Ground contact alone gives a median interval of 0.41 ln and is weak beyond about 20 m.</p>
 <h2>What it does not show</h2>
 <ul>
-<li>These counters detect visible faults. They are not a score. A scene can pass all of them with every range 20 % short, every vehicle shifted a lane sideways, or a vehicle missing, and the planted faults show a standing vehicle drawn creeping passes unseen.</li>
-<li>Independent truth for moving vehicles is still missing. A second vehicle carrying a GPS logger is the planned source.</li>
+<li>These counters detect visible faults. They are not a score. The planted faults show which errors they see (scale, sideways shift, damped motion, deleted vehicles, jitter) and one they do not: a standing vehicle drawn creeping. A fault nobody thought to plant is untested, and an error shared by the image measure and the scene passes unseen.</li>
+<li>Independent truth for moving vehicles is still missing. A second vehicle carrying a GPS logger is one possible source; it has not been run.</li>
 <li>The parked-vehicle comparison uses a fitted reference, not a survey, and the held-out near-range result rests on 7 vehicles.</li>
 <li>Not covered: the wide camera and coasting entries (29 % of detections), night (121 approaching windows), the tablet's own drawn heading, and any error that stays physically plausible.</li>
 <li>One truck, one camera, recorded drives only.</li>
