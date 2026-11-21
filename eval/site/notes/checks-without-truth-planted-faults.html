@@ -1,0 +1,37 @@
+<h2>What was asked</h2>
+<p>Background: a stock detector finds vehicles in the truck's narrow forward camera. A hand-written rule places each one, using the box height (against a typical height for its class) and the point where the box bottom meets the road. A tracker smooths the result, and the result is drawn as a 3D scene on a tablet. No ground truth exists for the range or speed of moving vehicles.</p>
+<p>The driver can see that the drawn scene is wrong without measuring anything: vehicles jump, spin, or sit too close. Can that judgment be counted? Two families of counters were written. The first counts things a vehicle cannot physically do. The second counts disagreements between the scene and its own camera image, which needs no range: time to contact from how fast a box grows, depth order from where box bottoms sit, and bearing. This note is the sequel to the one on range, pixels, detector misses and display rules.</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>First run.</strong> The counters were run on 46 drives (1,233,384 results: narrow camera, with a track id, not coasting, calibrated). They compared the recorded scene with two learned placement candidates.</li>
+<li><strong>Outside review, and corrections.</strong> Outside reviewers found three faults in the first reading. The passing-vehicle row said the candidates leave a passing vehicle too far away. The narrow camera sees only 20 degrees to each side, so at the frame edge the range just restates the sideways offset (9.1 m is 2.3 m to the side, 13.8 m is 4.0 m). That row cannot say which scene is right. The heading-turn and class-change rows were copied from the recorded scene into every candidate, so they compared nothing. And the candidates' gain on approaching vehicles was suspected to be velocity damping: predicting every vehicle as slower would lower approaching errors and raise receding ones.</li>
+<li><strong>Planting faults.</strong> The recorded scene was corrupted on purpose in known ways, and each counter was checked for whether it moved. An unchanged copy reproduced the recorded numbers exactly.</li>
+<li><strong>Against fitted parked vehicles.</strong> Both range rules were scored against ranges fitted from many camera rays, for 65 parked vehicles (3,297 results).</li>
+<li><strong>A whole-track fitter.</strong> Box height gives a track's range history up to one unknown constant. The fitter solves that constant from ground contact and from the change in bearing under the truck's known motion.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>The first run.</strong> Time to contact from the image, approaching: the scene has the opposite sign in 7.9 % of 25,000 windows for the recorded scene and 2.4 % for one candidate. The image's own measure disagrees with fitted truth outside a factor of 1.5 in 4.0 % of 1,430 stop-sign windows and 13.5 % of 200 parked-vehicle windows, which is the floor of this check. Two vehicles more than 30 % inside each other: 2.2 % of object-seconds recorded, 0.84 % candidate. Depth order wrong with box bottoms 30 to 100 px apart: 5.2 % and 3.5 % of pairs.</p>
+<p><strong>Planted faults.</strong> What moved, by fault:</p>
+<table>
+<thead><tr><th scope="col">Fault planted in the recorded scene</th><th scope="col">What moved</th></tr></thead>
+<tbody>
+<tr><td>Every range x1.2 / x0.8</td><td>Implied car height +0.33 / -0.33 m; scene against ground-contact range +0.18 / -0.22 ln; time-to-contact sign errors</td></tr>
+<tr><td>Sideways shift 1 m / 3.5 m</td><td>Bearing residual +0.46 / +1.35 deg; vehicles overlapping x1.4 / x3.3. Nothing else</td></tr>
+<tr><td>Velocity x0.5 / x0</td><td>Approaching sign errors fall to 0.17x / 0 (looks better); receding sign errors rise 6.3x / 7.3x</td></tr>
+<tr><td>10 % of tracks deleted / all beyond 40 m deleted</td><td>Fresh box whose track is not drawn: +0.28 / +1.95 per frame. Little else</td></tr>
+<tr><td>Range jitter (sd 15 %)</td><td>Position jumps x181, sideways jumps x41, depth order x1.8</td></tr>
+<tr><td>1.5 m/s added to slow vehicles</td><td>Nothing. No counter sees a standing vehicle drawn creeping</td></tr>
+</tbody>
+</table>
+<p><strong>What that settled.</strong> Damping by half makes receding sign errors 6.3 times the recorded scene's. The two candidates are at 1.2x and 1.1x, so their approaching gain (0.23x and 0.25x) is not damping. What the candidates do differ in: they have 10 times the position jumps, because no tracker sits behind them, and inside 20 m they sit farther than the ground-contact range by 0.28 ln.</p>
+<p><strong>Against parked vehicles.</strong> The recorded scene draws these standing vehicles moving: median 2.3 m/s, with 77 % of results over 1 m/s (inside 20 m, median 1.4 m/s). The candidates show 0.04 and 0.05 m/s medians, with 12 % and 16 % over 1 m/s. A likely cause, not checked: a range that is some fraction short makes a standing thing appear to move at that fraction of the truck's speed.</p>
+<p>Which of the two range rules is right near the truck is not settled. Inside 20 m on development drives, the ground-contact rule reads short by 0.13 ln and the box-height rule is about right. On held-out drives (7 vehicles) the ground-contact rule is about right and the box-height rule reads 0.24 ln long. The truth point is the box centre, which is 0.9 to 2.25 m beyond the near face of a car, as large as the difference between the rules. The answer flips between development and held-out drives, and seven vehicles is few. Both learned candidates follow the box-height rule, including its held-out bias.</p>
+<p><strong>The whole-track fitter.</strong> For standing things it works: stop signs within 15 % of the fitted range in 0.79 to 0.98 of results by distance band on held-out drives, with 68 % intervals covering 0.74 to 0.77; parked vehicles 0.73 to 0.94, intervals covering 0.55 to 0.61. The sign truth is itself a bearings fit, so this is agreement, not a survey. For moving vehicles it fails. A vehicle in steady motion cannot be separated from the truck's own motion, so bearing change anchors nothing (1 of 4,565 windows accepted; median spread 3 ln). The standing fit accepts moving vehicles anyway and reports a tight, wrong answer: implied car height has a median of 0.92 m over 46 drives. Ground contact alone gives a median interval of 0.41 ln and is weak beyond about 20 m.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>These counters detect visible faults. They are not a score. A scene can pass all of them with every range 20 % short, every vehicle shifted a lane sideways, or a vehicle missing, and the planted faults show a standing vehicle drawn creeping passes unseen.</li>
+<li>Independent truth for moving vehicles is still missing. A second vehicle carrying a GPS logger is the planned source.</li>
+<li>The parked-vehicle comparison uses a fitted reference, not a survey, and the held-out near-range result rests on 7 vehicles.</li>
+<li>Not covered: the wide camera and coasting entries (29 % of detections), night (121 approaching windows), the tablet's own drawn heading, and any error that stays physically plausible.</li>
+<li>One truck, one camera, recorded drives only.</li>
+</ul>

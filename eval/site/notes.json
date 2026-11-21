@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-21",
+   "title": "Checks that need no ground truth, tested by planting faults",
+   "slug": "checks-without-truth-planted-faults",
+   "summary": "Counters for things a vehicle cannot do, and for disagreement between the drawn scene and its own camera image, were tested by corrupting the recorded scene on purpose. Shifting ranges, shifting sideways, damping velocity, deleting tracks and adding jitter each moved specific counters; a standing vehicle drawn creeping moved none. Damping by half makes receding sign errors 6.3x; the learned candidates are at 1.1x to 1.2x, so their gain is not damping. Against 65 fitted parked vehicles the recorded scene draws them moving (median 2.3 m/s, 77 % over 1 m/s; candidates 0.04 to 0.05 m/s). Which range rule is right near the truck is not settled. A whole-track fitter works for standing things and fails for moving vehicles.",
+   "grade": "Measured on recorded drives of one truck; parked-vehicle truth is a fitted range, not a survey, with 7 held-out vehicles near the truck; no truth exists for moving vehicles; the counters detect visible faults and are not a score.",
+   "result": "damping by half: receding sign errors 6.3x; learned candidates 1.1x to 1.2x; recorded scene draws 65 parked vehicles at median 2.3 m/s, candidates 0.04 to 0.05 m/s",
+   "n": "46 drives, 1,233,384 results; 65 parked vehicles, 3,297 results",
+   "kind": "measured",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-20",
    "title": "Why vehicles were missing from the scene: range, pixels, detector misses and display rules",
    "slug": "scene-range-detector-display-rules",
