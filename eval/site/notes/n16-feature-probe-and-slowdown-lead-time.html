@@ -1,0 +1,37 @@
+<h2>What was asked</h2>
+<p>On recorded drives, the driver slows down for stop signs, traffic lights, bends, and slower traffic well before the driving model's speed plan reacts. Two questions were tested. First, do N16's frozen vision features (final tokens or earlier backbone layers) already carry stop-sign and slow-down cues that its output heads drop? Second, when live signals, map data, and prior drives are evaluated strictly before the driver begins to slow, how much advance warning do they give without triggering false alarms on quiet road?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Linear probe of N16's frozen features.</strong> Planned before running. Linear probes were fit on development drives and scored on held-out drives using N16's final vision tokens, its Stage 1 and Stage 2 feature maps pooled to 4 by 8 cells, N16's own outputs, and the stock detector's sign flag. Targets were stop signs in three distance bands (10 to 30 m, 30 to 60 m, and 60 to 100 m) and whether a driver slow-down began within 3 s.</li>
+<li><strong>Causal lead-time re-scoring of slow-down signals.</strong> Outside reviewers pointed out that earlier slow-down tables read features at the instant the driver started slowing and mixed town with highway. Every feature was rebuilt at 0, 1.5, 3, 5, and 8 s before onset across 46 recorded drives (32 development, 14 held-out; 610 driver slow-downs and 9,059 quiet windows), with thresholds fixed on development drives and intervals resampled over drives.</li>
+<li><strong>Standard-size rulers and cruise-target replay.</strong> Standard road dimensions (licence plates on 30 vehicles, stop signs, and lane dash spacing) were checked as range rulers. Separately, the cruise set-speed target was audited against the 610 slow-downs and replayed over 33 drives after finding that its follow term treated the model's lead ground speed as relative speed.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Linear probe of frozen N16 features (ROC area on held-out drives):</strong></p>
+<table>
+<thead><tr><th scope="col">Target</th><th scope="col">Model outputs</th><th scope="col">Final tokens (4x8)</th><th scope="col">Earlier layers (4x8)</th><th scope="col">Detector flag</th></tr></thead>
+<tbody>
+<tr><td>Stop sign, 10 to 30 m</td><td>0.940</td><td>0.945</td><td>0.959</td><td>0.958</td></tr>
+<tr><td>Stop sign, 30 to 60 m</td><td>0.854</td><td>0.876</td><td>0.899</td><td>0.949</td></tr>
+<tr><td>Stop sign, 60 to 100 m</td><td>0.651</td><td>0.674</td><td>0.705</td><td>0.887</td></tr>
+<tr><td>Slow-down within 3 s</td><td>0.859</td><td>0.826</td><td>0.821</td><td></td></tr>
+</tbody>
+</table>
+<p>By the pre-set rule, neither the final tokens nor the pooled earlier layers add usable stop-sign or slow-down signal over N16's own outputs and the detector, and both drop off sharply beyond 60 m.</p>
+<p><strong>Held-out slow-downs flagged before onset at about 10 % false flags (logistic model):</strong></p>
+<table>
+<thead><tr><th scope="col">Input set</th><th scope="col">0 s</th><th scope="col">1.5 s</th><th scope="col">3 s</th><th scope="col">5 s</th></tr></thead>
+<tbody>
+<tr><td>Speed alone</td><td>19 %</td><td>16 %</td><td>14 %</td><td>15 %</td></tr>
+<tr><td>All live signals</td><td>47 %</td><td>31 %</td><td>24 %</td><td>15 %</td></tr>
+<tr><td>Live signals plus map and prior drives</td><td>58 %</td><td>44 %</td><td>39 %</td><td>39 %</td></tr>
+</tbody>
+</table>
+<p>A tree model on the full input set reached 71, 63, 56, and 52 % at 0, 1.5, 3, and 5 s while flagging 10 to 14 % of quiet windows overall, and about a fifth of quiet windows below 20 m/s. The prior-drive slow-down memory feature could not be shifted causally and was left out above 0 s.</p>
+<p><strong>Rulers and cruise-target bug.</strong> Licence plates agreed within about 3 % on 30 vehicles, stop signs within 1 %, and lane dash spacing with odometry within 0.5 %; range from known width held where range from image height failed. Fixing the relative-speed bug in the cruise set-speed target raised slow-down requests where the driver held speed from 33 to 50 per moving hour across 33 replayed drives and left the target 0.20 m/s further from the driver at 2 s. That change was not deployed to the truck.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>The earlier N16 feature maps were stored pooled to 4 by 8 cells, and a linear probe is a lower bound; unpooled features or a nonlinear head could carry more spatial detail.</li>
+<li>Stop-sign labels in the probe came from the detector's own tracks, so the detector row is not an independent reference.</li>
+<li>Measured open loop on recorded drives of one truck and one driver. Nothing here was tested in closed loop or deployed on the road.</li>
+</ul>

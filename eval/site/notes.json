@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-23",
+   "title": "Linear probe of N16's frozen features and causal slow-down warning time",
+   "slug": "n16-feature-probe-and-slowdown-lead-time",
+   "summary": "Linear probes on N16's final vision tokens and pooled Stage 1 and 2 maps (4 by 8 cells) add no usable stop-sign or slow-down signal over N16's outputs and the stock detector: at 60 to 100 m, stop-sign ROC area is 0.674 for final tokens and 0.705 for earlier layers against 0.887 for the detector, and 0.821 to 0.826 for slow-downs within 3 s against 0.859 for model outputs. Rebuilding every slow-down signal causally 0 to 5 s before onset on 46 drives (610 slow-downs, 9,059 quiet windows) flags 47 / 31 / 24 / 15 % of held-out slow-downs from live signals at about 10 % false flags, rising to 58 / 44 / 39 / 39 % with map and prior-drive features (under 20 m/s, a tree model still flags about a fifth of quiet windows). A bug in the cruise set-speed target read lead ground speed as relative speed; replaying the fix raised unnecessary slow-down requests from 33 to 50 per moving hour on 33 drives, so it stayed off the truck.",
+   "grade": "Measured open loop on 46 recorded drives of one truck and one driver (32 development, 14 held-out). Earlier N16 maps were pooled to 4 by 8 cells and stop-sign labels came from detector tracks. Nothing deployed.",
+   "result": "stop-sign ROC area at 60 to 100 m: N16 tokens 0.674, earlier layers 0.705, detector 0.887; slow-downs flagged 3 s ahead at 10% false flags: 24% live, 39% with map",
+   "n": "46 drives (14 held out); 610 slow-downs, 9,059 quiet windows",
+   "kind": "measured",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-21",
    "title": "Checks that need no ground truth, tested by planting faults",
    "slug": "checks-without-truth-planted-faults",
