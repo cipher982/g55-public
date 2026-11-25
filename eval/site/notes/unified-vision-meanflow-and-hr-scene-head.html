@@ -1,0 +1,43 @@
+<h2>What was asked</h2>
+<p>Previous notes showed that N16's 4 by 8 vision tokens lose distant stop signs and that a hand-written tracker draws 75 % of parked vehicles as moving. After dropping coasting-only speed work in favor of full steering and braking models, can one frozen high-resolution vision backbone feed both a 1-step generative trajectory policy and a learned 3D scene head within the Jetson Orin NX 15 ms frame budget?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Locked 49-drive split.</strong> Built deterministic trajectory (194,956 5 Hz samples) and scene scoreboards across 49 drives on the current camera mount (33 development, 14 validation, 2 untouched vault, 6 locked test drives excluded, zero evening overlap).</li>
+<li><strong>Shared frozen backbone.</strong> Cached 18 by 32 spatial tokens from a frozen DINOv3 ViT-S/16 backbone at 512 by 288 (21.59M parameters, 41.2 MB FP16, 7.78 ms estimated Orin NX p95).</li>
+<li><strong>Learned scene head scaling and high-resolution stem.</strong> Trained a sparse-query 3D scene head in stages from G55 drives alone to 6.6k and 132k public 3D and sign/light frames (PandaSet, Argoverse 2, ATLAS, LISA), tested joint co-training with PCGrad against separate necks, and added a stride-4/8 pixel and temporal-difference stem (27.67M parameters total, 14.58 ms estimated Orin NX p95).</li>
+<li><strong>1-step MeanFlow trajectory policy.</strong> Trained 2-seed 1-step conditional MeanFlow heads with a Bayes expected-risk selector both fused with N16 (29.66M parameters, 11.40 ms policy p95) and standalone from vision plus CAN alone (29.65M parameters), scored open loop on 14 validation drives and closed loop on a 1.0 m off-centre recovery bench across 6 development drives.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Learned tablet scene head on 14 validation drives (locked two-seed evaluation):</strong></p>
+<table>
+<thead><tr><th scope="col">Metric</th><th scope="col">Hand-written baseline</th><th scope="col">DINOv3 + 132k public 3D</th><th scope="col">With stride-4/8 HR stem</th></tr></thead>
+<tbody>
+<tr><td>Parked false motion over 1.0 m/s (track median)</td><td>92.8 % (75.3 % frame)</td><td>16.7 % (27.4 % frame)</td><td>18.8 %</td></tr>
+<tr><td>Parked vehicles drawn turned</td><td>66.7 %</td><td></td><td>0.0 %</td></tr>
+<tr><td>Moving vs stationary AUC</td><td>0.643</td><td>0.832</td><td>0.822</td></tr>
+<tr><td>Stop-sign recall, 40 to 80 m</td><td>61.4 %</td><td></td><td>75.9 % (+14.5 pp)</td></tr>
+<tr><td>Stop-sign recall, 80 m and beyond</td><td>28.7 %</td><td></td><td>39.6 % (+10.9 pp)</td></tr>
+<tr><td>Road-edge MAE</td><td>1.284 m</td><td>0.509 m</td><td>0.353 m</td></tr>
+<tr><td>Missing road at junctions</td><td>18.3 %</td><td>7.1 %</td><td>4.8 %</td></tr>
+<tr><td>Lane line under wheels</td><td>10.7 %</td><td>0.2 %</td><td>0.0 %</td></tr>
+</tbody>
+</table>
+<p>Joint co-training of policy and scene on one shared neck with PCGrad projected 50.3 % of scene-neck gradients and dropped moving-vs-stationary AUC from 0.832 to 0.738. Keeping separate necks on the same frozen backbone avoided that conflict. The stride-4/8 scene head stayed off the truck because in-path F1 and lane-centre MAE (0.450 m against 0.369 m) still trailed the baseline's 960 by 608 input resolution.</p>
+<p><strong>1-step MeanFlow trajectory policy on 14 validation drives (open loop) and 6 development drives (closed-loop 1.0 m push):</strong></p>
+<table>
+<thead><tr><th scope="col">Model</th><th scope="col">All-moving 4 s ADE</th><th scope="col">Lateral 4 s MAE</th><th scope="col">Speed 4 s MAE</th><th scope="col">1.0 m push, 4 s offset</th></tr></thead>
+<tbody>
+<tr><td>Frozen N16</td><td>1.435 m</td><td>0.470 m</td><td>1.122 m/s</td><td>2.95 m</td></tr>
+<tr><td>MeanFlow causal head (2.92M)</td><td>0.562 m</td><td>0.395 m</td><td>0.751 m/s</td><td></td></tr>
+<tr><td>DINOv3 + MeanFlow + N16 fusion (29.66M)</td><td>0.524 m</td><td>0.375 m</td><td>0.704 m/s</td><td>1.84 m</td></tr>
+<tr><td>DINOv3 + MeanFlow standalone, no N16 (29.65M)</td><td>0.668 m</td><td>0.706 m (turns)</td><td>0.816 m/s</td><td>2.25 m</td></tr>
+</tbody>
+</table>
+<p>The fusion head's two-seed spread on 4 s ADE was 0.004 m, and its closed-loop push overshoot dropped from 3.91 m (N16) to 1.38 m. A closed-loop world-model preference selector trained with Dr. GRPO and Bradley-Terry loss improved 24 held-out hard windows by +3.944 [95 % interval +0.459, +6.658] in 1-step re-plan mode, but missed a strict zero-regression open-loop lateral gate by 0.9 mm and was held back.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>Open-loop trajectory error on recorded drives does not separate visual driving skill from recalibrating N16 and CAN speed history; the next note tests that directly with a camera-off ablation.</li>
+<li>Orin NX timings are hardware-scaled roofline estimates from ONNX export parity checks, not live runs on the truck.</li>
+<li>Closed-loop push recovery used 6 development drives on a bench simulator, not held-out drives or road tests.</li>
+<li>Nothing here was deployed to the truck.</li>
+</ul>

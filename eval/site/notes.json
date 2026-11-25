@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-25",
+   "title": "Shared DINOv3 vision backbone, 1-step MeanFlow policy, and stride-4/8 learned scene head",
+   "slug": "unified-vision-meanflow-and-hr-scene-head",
+   "summary": "After dropping coasting-only speed work, one frozen DINOv3 ViT-S/16 backbone at 512 by 288 (21.59M parameters) was tested with separate necks for a learned 3D scene head and a 1-step MeanFlow trajectory policy across 49 drives (33 development, 14 validation). Scaling the scene head with 132k public 3D frames plus a stride-4/8 high-resolution stem cut parked-vehicle false motion over 1.0 m/s from 75.3 % (92.8 % track median) to 18.8 %, turned parked vehicles from 66.7 % to 0.0 %, road-edge MAE from 1.284 m to 0.353 m, and missing road at junctions from 18.3 % to 4.8 %, while lifting 40 to 80 m stop-sign recall by +14.5 pp; joint co-training on one neck projected 50.3 % of scene gradients and hurt AUC (0.832 to 0.738). The 29.66M MeanFlow fusion policy cut open-loop 4 s ADE from 1.435 m (N16) to 0.524 m (standalone pure vision 0.668 m) and closed-loop 1.0 m push offset at 4 s from 2.95 m to 1.84 m. Held off the truck pending higher-resolution in-path F1 and a camera-off open-loop check.",
+   "grade": "Measured open loop on 14 held-out drives of one truck and one driver (two seeds), plus 6 development drives on a closed-loop recovery bench. Orin NX latencies are hardware-scaled estimates. Nothing deployed.",
+   "result": "HR scene head cuts parked false motion 92.8% to 18.8% and road-edge MAE 1.284 to 0.353 m; MeanFlow fusion cuts open-loop 4 s ADE 1.435 to 0.524 m (standalone 0.668 m)",
+   "n": "49 drives (14 val, 194,956 samples); 132k public 3D frames; 6 dev drives (bench)",
+   "kind": "measured",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-23",
    "title": "Linear probe of N16's frozen features and causal slow-down warning time",
    "slug": "n16-feature-probe-and-slowdown-lead-time",
