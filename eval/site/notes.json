@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-26",
+   "title": "Camera-off control shows why open-loop trajectory error cannot benchmark a driving policy",
+   "slug": "camera-off-control-and-open-loop-ade-limit",
+   "summary": "On 57,782 moving validation samples (14 G55 drives), a zero-vision straight-ahead constant-acceleration baseline scored 1.2453 m all-moving 4 s ADE against 1.4350 m for 406M N16 (0.9455 m against 1.5720 m on highway). Zeroing camera tokens and map inputs on the 29.7M DINOv3 plus N16 fusion policy moved 4 s ADE by only +2.74 cm (0.5314 to 0.5588 m) and turns by +0.67 cm, showing that roughly 97 % of its open-loop gain was N16 and CAN recalibration, whereas zeroing vision on the standalone policy collapsed 4 s ADE from 0.6656 m to 5.3904 m. A separate check caught in-sample trajectory leakage when a scene teacher trained on dev ego paths lost 16 of 33 validation metrics. Policy evaluation moved to deterministic closed-loop AlpaSim on 441 public NuRec 3DGS scenes (147 dev, 147 unread val, 147 sealed vault); on the initial 20-scene screen, the 29.6M standalone policy scored 0.288 (40 % pass) against 0.750 for mapless openpilot lebowski and 0.379 for a blind route follower.",
+   "grade": "Measured open loop on 14 held-out drives of one truck and one driver (57,782 samples), plus deterministic closed-loop simulation on 20 public NuRec scenes. Nothing deployed.",
+   "result": "zeroing camera on fusion policy moves 4 s ADE +2.74 cm (0.5314 to 0.5588 m); zero-vision constant-accel beats N16 on overall ADE (1.2453 vs 1.4350 m); standalone scores 0.288 vs 0.750 lebowski in 20-scene AlpaSim",
+   "n": "14 drives (57,782 samples); 20 closed-loop NuRec scenes",
+   "kind": "measured",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-25",
    "title": "Shared DINOv3 vision backbone, 1-step MeanFlow policy, and stride-4/8 learned scene head",
    "slug": "unified-vision-meanflow-and-hr-scene-head",

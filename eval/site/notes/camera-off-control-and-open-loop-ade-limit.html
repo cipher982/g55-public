@@ -1,0 +1,42 @@
+<h2>What was asked</h2>
+<p>The <a href="unified-vision-meanflow-and-hr-scene-head.html">25 November note</a> reported large open-loop 4 s trajectory error reductions on 14 held-out G55 drives (1.435 m down to 0.524 m). How much of that open-loop gain actually uses the camera, and does a model with low open-loop error drive cleanly in closed-loop 3D simulation?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Zero-vision kinematic baseline.</strong> Evaluated a non-learned straight-ahead constant-acceleration baseline using only the causal 1 s speed delta on the same 57,782 moving validation samples (14 held-out drives).</li>
+<li><strong>Camera-off ablation.</strong> Zeroed all camera tokens and map features at inference time for both the 29.7M DINOv3 plus N16 fusion policy and the 29.6M standalone pure-vision policy on the 14 validation drives.</li>
+<li><strong>Scene-teacher leakage check.</strong> Compared policy models fed latent features from two scene teachers: one trained only on scene labels, and one additionally trained on future ego trajectories from the same development drives.</li>
+<li><strong>Deterministic closed-loop 3DGS baselines.</strong> Partitioned 441 public NuRec 3D Gaussian Splatting scenes deterministically into 147 development, 147 unread validation, and 147 sealed vault scenes, verified zero rollout noise across repeated runs, and scored five baselines on a 20-scene development screen in AlpaSim.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Open-loop falsification on 57,782 moving samples (14 validation drives):</strong></p>
+<table>
+<thead><tr><th scope="col">Model or ablation</th><th scope="col">All-moving 4 s ADE</th><th scope="col">Highway 4 s ADE</th><th scope="col">Turns and curves 4 s ADE</th><th scope="col">Lateral 4 s MAE</th></tr></thead>
+<tbody>
+<tr><td>Frozen N16 (406M)</td><td>1.4350 m</td><td>1.5720 m</td><td></td><td>0.470 m</td></tr>
+<tr><td>Constant-accel straight (zero vision, no ML)</td><td>1.2453 m</td><td>0.9455 m</td><td>5.7061 m</td><td>2.0326 m</td></tr>
+<tr><td>DINOv3 + N16 fusion (camera on)</td><td>0.5314 m</td><td>0.3845 m</td><td>0.7095 m</td><td></td></tr>
+<tr><td>DINOv3 + N16 fusion (camera and map zeroed)</td><td>0.5588 m (+2.74 cm)</td><td>0.3940 m (+0.95 cm)</td><td>0.7162 m (+0.67 cm)</td><td></td></tr>
+<tr><td>Standalone DINOv3 + CAN (camera on)</td><td>0.6656 m</td><td></td><td></td><td>0.6899 m</td></tr>
+<tr><td>Standalone DINOv3 + CAN (camera zeroed)</td><td>5.3904 m</td><td></td><td></td><td>13.8964 m</td></tr>
+</tbody>
+</table>
+<p>A blind straight-ahead kinematic rule beat 406M N16 on overall and highway 4 s ADE (and on first-visit roads, 1.1601 m against 1.5163 m) because longitudinal speed extrapolation dominates 4 s Euclidean error. Turning the camera completely off on the fusion policy cost only 2.74 cm overall and 0.67 cm in turns, showing that roughly 97 % of its open-loop gain came from recalibrating N16 and CAN speed history; camera tokens mattered mainly on braking (-10.9 cm) and stop approaches (-10.0 cm). By contrast, zeroing the camera on the standalone vision policy broke it completely (0.6656 m to 5.3904 m).</p>
+<p><strong>In-sample scene-teacher leakage.</strong> Training the scene teacher on future ego paths from the development split lowered policy training loss (4.070 to 3.966) while losing 16 of 33 validation metrics against the clean-label teacher (all-moving 4 s ADE 0.5249 m against 0.5210 m; braking worse by 19.0 mm; curve transitions worse by 21.5 mm).</p>
+<p><strong>Initial 20-scene closed-loop AlpaSim screen (deterministic, zero G55 training data):</strong></p>
+<table>
+<thead><tr><th scope="col">Policy</th><th scope="col">Score</th><th scope="col">Pass</th><th scope="col">Collision</th><th scope="col">Off-road</th><th scope="col">Corridor exit</th></tr></thead>
+<tbody>
+<tr><td>openpilot lebowski (877M, mapless)</td><td>0.750</td><td>75 %</td><td>5 %</td><td>5 %</td><td>15 %</td></tr>
+<tr><td>openpilot 8d736683 (Cinque v2, mapless)</td><td>0.741</td><td>75 %</td><td>5 %</td><td>5 %</td><td>15 %</td></tr>
+<tr><td>NVIDIA alpamayo1 (10B reference)</td><td>0.582</td><td>63 %</td><td>7 %</td><td>13 %</td><td>17 %</td></tr>
+<tr><td>Blind kinematic route follower (zero vision)</td><td>0.379</td><td>55 %</td><td>25 %</td><td>15 %</td><td>5 %</td></tr>
+<tr><td>Standalone DINOv3 + MeanFlow (29.6M, no route)</td><td>0.288</td><td>40 %</td><td>15 %</td><td>15 %</td><td>30 %</td></tr>
+</tbody>
+</table>
+<p>Even a blind kinematic route follower outscored the 29.6M mapless standalone policy (0.379 against 0.288) while crashing into traffic on 25 % of scenes. Open-loop trajectory error on one truck's recorded drives was dropped as the primary policy benchmark in favor of closed-loop simulation, keeping G55 drives as a zero-shot out-of-distribution check.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>The 20-scene closed-loop screen is small (one scene is 5 %); a 60-scene baseline screen follows in the next note.</li>
+<li>The fusion policy was not run in AlpaSim because it relies on N16 plus G55-calibrated CAN inputs trained on G55 drives.</li>
+<li>AlpaSim uses rendered single-camera 3DGS scenes, not road testing on the truck.</li>
+</ul>
