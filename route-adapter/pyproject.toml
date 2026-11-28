@@ -1,0 +1,18 @@
+[project]
+name = "g55-route-adapter"
+version = "0.1.0"
+description = "Reference SE(2) coarse-map route geometry, corruption, memory, and zero-leak Odd-Even FiLM route adaptation primitives."
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "torch>=2.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

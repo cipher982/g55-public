@@ -1,0 +1,35 @@
+<h2>What was asked</h2>
+<p>After the <a href="camera-off-control-and-open-loop-ade-limit.html">26 November falsification</a> showed that open-loop error on one truck's drives cannot benchmark a driving policy, how do released open driving models behave in a 60-scene closed-loop single-camera benchmark when given clean HD routes versus noisy consumer GPS and OpenStreetMap (OSM) drift?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Scratch generalist out-of-sample check.</strong> Tested the scratch generalist policy (which reached 0.558 on the 20 development scenes) on 20 untouched selection scenes and under route-off ablations.</li>
+<li><strong>60-scene closed-loop baseline screen.</strong> Evaluated six open driving policies in AlpaSim (single front camera, 10 Hz, Harmonizer off) on 60 clean development scenes while keeping the 20 selection, 147 validation, and 147 vault scenes untouched. Tested clean HD routes, no route, OSM lateral drift (2.1 m median, 4.8 m p90, 2 deg heading), heading-only drift (17 deg), combined coarse-map drift, and adversarial wrong turns (at least 45 deg off-route).</li>
+<li><strong>Independent code audits of noise and drivers.</strong> Audited both the coarse-map noise plugin and the open-model driver wrappers for silent failure modes.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Scratch generalist out-of-sample collapse.</strong> On 20 untouched selection scenes, the scratch policy dropped from 0.558 to 0.275 raw (0.2565 under the revised driver) with 40 % at-fault collisions. Removing its synthetic near-field route bridge cut its 20-scene development score from 0.558 to 0.3836, and turning the route off cut it to 0.153. Scratch training was paused in favor of adapting a frozen pretrained road-keeping model.</p>
+<p><strong>60-scene single-camera closed-loop baseline screen (AlpaSim):</strong></p>
+<table>
+<thead><tr><th scope="col">Model and route mode</th><th scope="col">Score</th><th scope="col">Pass</th><th scope="col">Off-road</th><th scope="col">Corridor exit</th></tr></thead>
+<tbody>
+<tr><td>openpilot Fairy Tale (mapless)</td><td>0.727</td><td>80.0 %</td><td>1.7 %</td><td>16.7 %</td></tr>
+<tr><td>openpilot lebowski (mapless)</td><td>0.717</td><td></td><td>1.7 %</td><td></td></tr>
+<tr><td>openpilot 8d736683 (mapless)</td><td>0.687</td><td></td><td>1.7 %</td><td></td></tr>
+<tr><td>TransFuser-K1 (68M, clean HD route)</td><td>0.720</td><td>81.7 %</td><td>8.3 %</td><td>5.0 %</td></tr>
+<tr><td>TransFuser-K1 (no route)</td><td>0.619</td><td></td><td></td><td></td></tr>
+<tr><td>TransFuser-K1 (OSM lateral drift only)</td><td>0.398</td><td></td><td>20.0 %</td><td></td></tr>
+<tr><td>TransFuser-K1 (17 deg heading drift only)</td><td>0.394</td><td></td><td></td><td></td></tr>
+<tr><td>TransFuser-K1 (combined coarse drift)</td><td>0.314</td><td></td><td>23.3 %</td><td></td></tr>
+<tr><td>TransFuser-K1 (wrong-turn stress)</td><td>0.228</td><td></td><td></td><td></td></tr>
+<tr><td>NVIDIA alpamayo1 (reference)</td><td>0.584</td><td></td><td>11.1 %</td><td></td></tr>
+<tr><td>Autoware LatentDrive (310M)</td><td>0.234</td><td></td><td>38.3 %</td><td></td></tr>
+</tbody>
+</table>
+<p>Mapless openpilot Fairy Tale kept off-road rate at 1.7 % while losing 16.7 % of scenes to corridor exits where no route was supplied. TransFuser-K1 reached 81.7 % pass with clean HD routes, but collapsed to 0.398 (20.0 % off-road) under OSM lateral drift alone and 0.314 (23.3 % off-road) under combined drift. Inspecting its training configuration confirmed it was trained with zero target-point lateral noise (<code>target_point_lateral_noise_std_m: 0.0</code>); even on dead-straight scenes, straight-road OSM offset dropped its score from 0.732 to 0.434.</p>
+<p><strong>Audited noise and wrapper defects fixed.</strong> Five independent code audits caught two silent defects in the initial noise plugin and two in open-model wrappers: buffering an ego-relative polyline for +0.6 s GPS lag made lag a silent no-op (fixed by world-frame pose buffering and kinematic back-projection), rotating around the vehicle origin instead of the near route anchor inflated lateral offsets across a 40 m lever arm, and LatentDrive's wrapper lacked AlpaSim's deceleration clamp (causing highway MPC spinouts alongside its 15 m/s urban speed ceiling). The fixed world-frame noise primitives are published in <a href="https://github.com/cipher982/g55-public/tree/main/route-adapter"><code>route-adapter/</code></a>.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>The 60-scene screen uses single-camera 3DGS simulation in AlpaSim, not the truck's dual-camera setup or road testing.</li>
+<li>None of the 147 validation or 147 vault scenes were touched.</li>
+<li>Multi-camera models that hard-require 3 or 6 camera views were excluded from the single-camera screen.</li>
+</ul>

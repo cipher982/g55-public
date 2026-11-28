@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-27",
+   "title": "60-scene closed-loop benchmark of open driving models under coarse map drift",
+   "slug": "alpasim-n60-open-models-and-coarse-map-noise",
+   "summary": "After the scratch generalist collapsed on 20 untouched selection scenes (0.558 dev to 0.275, 40 % collisions), six open driving policies were benchmarked in 60-scene single-camera closed-loop AlpaSim under clean HD routes and consumer GPS/OSM drift. Mapless openpilot Fairy Tale scored 0.727 (80.0 % pass, 1.7 % off-road, 16.7 % corridor exits); lebowski scored 0.717 and 8d736683 0.687 (both 1.7 % off-road). TransFuser-K1 (68M) scored 0.720 with clean HD routes (8.3 % off-road) but dropped to 0.398 under pure OSM lateral drift (2.1 m median / 4.8 m p90, 20.0 % off-road), 0.314 under full coarse drift (23.3 % off-road), and 0.228 under wrong turns because it was trained with zero target-point lateral noise. Code audits also caught and fixed a silent no-op in ego-relative GPS lag buffering and an ego-origin rotation lever-arm inflation; the corrected world-frame route noise primitives are published in route-adapter/.",
+   "grade": "Measured in deterministic single-camera AlpaSim 3DGS simulation on 60 clean development scenes; 147 validation and 147 vault scenes untouched. Nothing deployed.",
+   "result": "mapless Fairy Tale 0.727 (1.7% off-road); TransFuser-K1 0.720 clean HD route, 0.398 OSM lateral drift (20.0% off-road), 0.314 full coarse drift (23.3% off-road); scratch generalist fell 0.558 to 0.275 out of sample",
+   "n": "60 AlpaSim scenes; 20 selection scenes (scratch collapse)",
+   "kind": "simulation",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-26",
    "title": "Camera-off control shows why open-loop trajectory error cannot benchmark a driving policy",
    "slug": "camera-off-control-and-open-loop-ade-limit",
