@@ -1,0 +1,40 @@
+<h2>What was asked</h2>
+<p>Given that mapless openpilot Fairy Tale keeps off-road rate at 1.7 % on the <a href="alpasim-n60-open-models-and-coarse-map-noise.html">60-scene AlpaSim screen</a> while losing 16.7 % of scenes to corridor exits, which control interface lets a small route adapter steer it cleanly in closed loop without inducing lateral oscillation or off-road dives under coarse map drift?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>ONNX decomposition of Fairy Tale.</strong> Inspected the live 381.59M-parameter model graph to verify how its vision, plan, and action heads connect.</li>
+<li><strong>Three closed-loop readout tests on 20 scenes.</strong> Tested (1) feeding 1-bit turn intents through the model's existing <code>desire</code> input with zero training, plus an ONNX counterfactual sweep across 24 real turns and 24 walled straights; (2) feeding the raw <code>off_policy</code> <code>plan</code> trajectory into AlpaSim's MPC with zero training; and (3) training five variants of an open-loop-supervised 15-knot kinematic unicycle head anchored to <code>on_policy</code> at initialization.</li>
+<li><strong>60-scene and zero-shot G55 screen of a post-hoc action-residual adapter (v5, 2.6M parameters).</strong> Trained a route-gated residual adapter on frozen Fairy Tale's <code>on_policy</code> steering output (longitudinal acceleration frozen) across public driving shards plus two rounds of closed-loop DAgger, scored it across four route-noise modes on 60 AlpaSim scenes, and replayed it zero-shot on 72 calibrated G55 dual-camera windows (21,350 frames, zero G55 training data).</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Graph structure.</strong> Fairy Tale (381.59M parameters) has a 349.28M vision trunk, a 3.62M point policy, and two separate parallel 4-layer causal temporal transformers that do not connect: <code>off_policy</code> (16.21M, outputting <code>plan</code> and <code>lead</code>) and <code>on_policy</code> (12.48M, outputting <code>action</code> only).</p>
+<p><strong>Three falsified readout paths (20-scene closed-loop AlpaSim screen):</strong></p>
+<table>
+<thead><tr><th scope="col">Readout path</th><th scope="col">Clean score</th><th scope="col">Pass</th><th scope="col">Off-road</th><th scope="col">Failure mechanism</th></tr></thead>
+<tbody>
+<tr><td>Mapless Fairy Tale (<code>action</code> baseline)</td><td>0.7961</td><td>16 / 20</td><td>0 %</td><td>Corridor exits with no route</td></tr>
+<tr><td>1-bit <code>desire</code> turn intent (zero training)</td><td>0.7980</td><td>16 / 20</td><td>5 %</td><td>No metric geometry; <code>on_policy</code> <code>turnRight</code> has wrong sign (+0.032 m/s²); <code>off_policy</code> steers off walled straights (+23.89 m / -8.81 m)</td></tr>
+<tr><td>Raw <code>off_policy</code> <code>plan</code> (mapless)</td><td>0.0498</td><td>3 / 20</td><td>40 %</td><td>Dead-straight scenes oscillated 7.4 to 44.4 m off-road under MPC</td></tr>
+<tr><td>Raw <code>off_policy</code> <code>plan</code> (with adapter)</td><td>0.0831</td><td>3 / 20</td><td>40 %</td><td>Same closed-loop oscillation floor</td></tr>
+<tr><td>15-knot unicycle heads (five trained variants)</td><td>0.500 to 0.671</td><td>10 to 13 / 20</td><td>15 to 30 %</td><td>Open-loop rollout supervision added 0.23 to 0.79 m/s² straight-road lateral jitter (vs 0.071 m/s² for action residual)</td></tr>
+</tbody>
+</table>
+<p>All three paths were closed out. Single-step <code>on_policy</code> action residuals remained the only stable closed-loop readout.</p>
+<p><strong>Baseline v5 post-hoc action-residual adapter (2.6M parameters, longitudinal frozen, 60 AlpaSim scenes):</strong></p>
+<table>
+<thead><tr><th scope="col">Route mode</th><th scope="col">Score</th><th scope="col">Pass</th><th scope="col">Off-road</th><th scope="col">Delta vs mapless Fairy Tale [95 % CI]</th></tr></thead>
+<tbody>
+<tr><td>Clean HD route</td><td>0.7924</td><td>51 / 60 (85.0 %)</td><td>3.3 %</td><td>+0.0649 [-0.0065, +0.1485]</td></tr>
+<tr><td>OSM lateral drift</td><td>0.7860</td><td>51 / 60 (85.0 %)</td><td>3.3 %</td><td>+0.0586 [+0.0027, +0.1256]</td></tr>
+<tr><td>Full coarse drift</td><td>0.7759</td><td>50 / 60 (83.3 %)</td><td>3.3 %</td><td>+0.0484 [+0.0011, +0.1087]</td></tr>
+<tr><td>Wrong-turn stress</td><td>0.7115</td><td>47 / 60 (78.3 %)</td><td>1.7 %</td><td>Zero new wrong-turn off-road dives</td></tr>
+</tbody>
+</table>
+<p>On zero-shot G55 dual-camera replay (72 calibrated windows, 21,350 frames, 7.06 ms median / 9.04 ms p99 latency), the v5 adapter matched frozen Fairy Tale bit-for-bit in <code>none</code> mode (0.0000 delta), reduced large-miss turn MAE from 0.7415 to 0.6962 m/s² under OSM drift (78.0 % sign agreement) and 0.7099 m/s² under coarse drift, kept straight roads quiet (0.013 to 0.018 m/s² median), and rejected phantom 55 deg wrong turns (0.0097 m/s² mean).</p>
+<p><strong>Why v5 hit a ceiling.</strong> The v5 adapter missed the +0.08 gain and 3.0 % off-road promotion gates and was held off the untouched selection split. Forensics identified three causes: (1) six zero-infraction standstill stalls (-0.058 score) where frozen Fairy Tale has no speed input, infers motion only from optical flow, and remains stopped at 0 m/s on open road; (2) failed counterfactual turn-flip canaries (0.781 m against 4.0 m target, with inverted trust gate 0.197 on clean turns vs 0.267 on drifted straights); and (3) three further DAgger and gate-weight variants (<code>r8</code> to <code>r10</code>) all regressed on the 12 hard scenes (2 to 4 of 12 against 5 of 12).</p>
+<h2>What it does not show</h2>
+<ul>
+<li>The 60-scene benchmark uses single-camera AlpaSim simulation; the G55 dual-camera check is open-loop replay only because the truck has no steering actuator.</li>
+<li>No adapter touched the 20 selection, 147 validation, or 147 vault scenes.</li>
+<li>Standstill stalls are isolated to frozen acceleration; whether adding a learned launch head truly improves route following is tested with a route-off control in the next note.</li>
+</ul>

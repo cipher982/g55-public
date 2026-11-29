@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-28",
+   "title": "Three closed-loop route readouts falsified on frozen Fairy Tale: 1-bit desire, raw plan, and 15-knot unicycle heads",
+   "slug": "falsified-readouts-desire-plan-unicycle",
+   "summary": "Graph inspection showed openpilot Fairy Tale (381.59M parameters) splits into two unconnected 4-layer temporal transformers: off_policy (plan) and on_policy (action). Three closed-loop route-control paths failed on 20 AlpaSim scenes: 1-bit desire scored 0.7980 against 0.7961 mapless (on_policy turnRight outputs the wrong sign, +0.032 m/s²; off_policy steers off walled straights); raw off_policy plan collapsed to 0.0498 (40 % off-road, oscillating 7.4 to 44.4 m on straight roads); and five open-loop 15-knot unicycle variants scored 0.500 to 0.671 (15 to 30 % off-road) due to 0.23 to 0.79 m/s² straight-road lateral jitter under MPC. A 2.6M post-hoc action-residual adapter (v5, acceleration frozen) reached 0.7924 clean, 0.7860 OSM drift (+0.0586, CI [+0.0027, +0.1256]), and 0.7759 full drift (+0.0484, CI [+0.0011, +0.1087]) on 60 scenes, with exact 0.0000 none-mode delta on 21,350 zero-shot G55 frames, but stalled on 6 standstill scenes, missed the 3.0 % off-road bar (3.3 %), and failed its turn-flip canary (0.781 m).",
+   "grade": "Measured in deterministic single-camera AlpaSim simulation (20 and 60 scenes) and open-loop dual-camera G55 replay (72 calibrated windows, zero G55 training data). Validation and vault splits untouched. Nothing deployed.",
+   "result": "raw plan 0.0498 (40% off-road), 15-knot unicycle 0.500 to 0.671 (15 to 30% off-road), 1-bit desire 0.7980 vs 0.7961 mapless; v5 action adapter 0.7924 clean / 0.7759 drift on 60 scenes, 0.0000 none delta on G55",
+   "n": "20 and 60 AlpaSim scenes; 72 G55 windows (21,350 frames)",
+   "kind": "simulation",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-27",
    "title": "60-scene closed-loop benchmark of open driving models under coarse map drift",
    "slug": "alpasim-n60-open-models-and-coarse-map-noise",
