@@ -1,0 +1,45 @@
+<h2>What was asked</h2>
+<p>After the <a href="route-off-control-and-causal-route-memory.html">route-off control</a> retired the vision-blind v5 adapter, what actually happens inside a learned vision-plus-route adapter during training, why did the first reset collapse, and can an algebraically constrained adapter pass every offline turn-authority, drift-rejection, real-route-swap, and launch gate simultaneously without memorizing training clips?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Activation and Jacobian autopsy plus 12 controlled GPU spikes (S0 to S11).</strong> Trained 12 matched 6-epoch variants on 56,095 train and 25,073 validation frames, measuring vision-to-route Jacobian ratios, per-tensor gradient norms, and counterfactual turn flips.</li>
+<li><strong>Full 12-epoch 86k training and checkpoint forensics on initial Odd-Even FiLM (S10).</strong> Trained the 2.34M-parameter S10 architecture on the full 86,185-frame North American corpus (public drives, Argoverse 2 Sensor, Boreas-RT, and DAgger), enforced strict blocking canaries, and inspected saved checkpoints (epochs 4, 8, and 12) when the canary halted promotion.</li>
+<li><strong>Zero-leak Dual-Disagreement v6.2 redesign and 8-epoch 86k training.</strong> Tested six isolated single-GPU ablations (arms A to F) plus a batch-mean vision neutralization check for clip memorization, ported the resulting 823,941-parameter architecture to mainline, and ran full 8-epoch training on the 86,185-frame corpus with strict Step-0 Autopsy and strict 6-gate canary enforcement.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Dual-collapse trap and three live tensor bugs caught in spikes S0 to S11:</strong></p>
+<ul>
+<li><strong>Opposite collapse cliffs.</strong> Legacy v5 checkpoints were 67x to 104x route-dominated (median vision-to-route Jacobian ratio 0.009 to 0.015), pinning visual modulation at 0.50 on 93 to 100 % of straight frames. Naive additive vision-plus-route (S0) collapsed the opposite way into complete route-sign blindness (3 s action turn flip -0.028 m clean, -0.042 m drifted) because camera frames alone predict turn direction in roughly 83 % of human logs, allowing SGD to ignore route sign.</li>
+<li><strong>Three hidden bugs exposed.</strong> Exact-zero clip-start temporal tokens (24.0 % of slot 0) caused a 417x LayerNorm gradient spike (mean L2 norm 2.380 against median 0.0057). Raw unscaled scene summaries (lead range up to 188.4 m) crushed road-edge features inside a single LayerNorm to 0.3 % attention mass even though road edges alone separate real turns from walled straights at 0.970 AUROC. Synthetic rotated wrong-turn negatives were cheated by a route-only classifier with zero vision at 93.0 % accuracy (0.9836 AUROC), against 50.0 % chance on real-route-swap negatives.</li>
+</ul>
+<p><strong>Why initial Odd-Even FiLM (S10) decayed on 86k frames (blocked by strict canary):</strong></p>
+<p>Evaluating lateral output as an odd function of the route bottleneck, <code>0.5 * (h(+u) - h(-u))</code>, eliminated route-sign blindness in spikes, but during 12-epoch 86k training the 3 s action turn flip decayed monotonically from 2.464 m (epoch 1) to 1.019 m (epoch 4), 0.843 m (epoch 8), and 0.623 m (epoch 12), while corrupted-DAgger anchor loss rose 9x (0.382 to 3.497). Checkpoint forensics proved three root causes:</p>
+<ol>
+<li><strong>Algebraic <code>base_plan</code> nullspace leak.</strong> Passing both <code>r_bend</code> and <code>bend_diff = r_bend - b_bend</code> under the same odd sign flip let <code>r_bend - bend_diff = +b_bend</code> pass through the odd head with zero route dependence. On already-turning roads (n = 128), feeding a dead-straight route still fired 1.86 m of plan offset and 0.65 m/s² of phantom steering (5.3x larger than the true route response).</li>
+<li><strong>Plan-vs-action sign conflict on agreed curves.</strong> Across 1,086 agreed-curve validation frames (21.2 % of moving frames), frozen Fairy Tale's <code>base_plan</code> slightly overshoots truth (5.69 m against 5.42 m) while <code>base_action</code> understeers (4.43 m), so <code>route - base_plan</code> had the wrong sign for action correction 67.7 % of the time, whereas <code>route - base_action_rollout</code> aligned 82.5 % on genuine turns.</li>
+<li><strong>Clip-fingerprint memorization via raw visual concat.</strong> Concatenating raw visual embeddings (77 % of trunk input energy) into the residual trunks let training MAE collapse under batch-mean vision replacement (0.85 to 3.53 m) while validation MAE moved 0.00 m.</li>
+</ol>
+<p><strong>v6.2 Zero-Leak Dual-Disagreement Odd-Even FiLM SE(2) (823,941 parameters):</strong></p>
+<p>Replacing the shared 29-dim trunk bottleneck with two strictly separated 17-dim rank-1 disagreement bottlenecks (<code>route - base_plan</code> for plan, <code>route - base_action_rollout</code> for action) containing zero standalone <code>r_bend</code> or <code>chord_y</code> in odd channels drove curved-road leak to bit-exact <code>0.00e+00</code>. Moving <code>|bend_diff[2:]|</code> into even channels fixed counter-steering on approaching turns. Dropping raw visual concat in favor of bounded multiplicative FiLM (<code>gamma = 1.0 + 0.5 * tanh(...)</code> in [0.5, 1.5]), active visual dropout (0.30), batch-rolled vision-swap regularization, and 3-tier AdamW produced an identical +0.35 m action MAE degradation under batch-mean vision replacement on both training (2.20 to 2.55 m) and unseen validation (2.66 to 3.01 m) in the 6-epoch spike, proving zero clip-fingerprint memorization.</p>
+<p><strong>Full 8-epoch 86,185-frame training clears all 6 of 6 blocking canary gates (first passing 86k run):</strong></p>
+<table>
+<thead><tr><th scope="col">Blocking canary or diagnostic</th><th scope="col">S10 (12-ep, blocked)</th><th scope="col">v6.2 Zero-Leak (8-ep, pass)</th></tr></thead>
+<tbody>
+<tr><td>Step-0 Autopsy effective sample size</td><td>23,420.0</td><td>32,364.7</td></tr>
+<tr><td>Corrupted-DAgger anchor loss</td><td>3.497 (peak)</td><td>0.153 (-22.9x)</td></tr>
+<tr><td>5 s turn flip (clean / drifted)</td><td>2.599 m (failed)</td><td>4.640 m / 4.643 m</td></tr>
+<tr><td>3 s immediate-turn action flip (approaching hold-back)</td><td>0.623 m (failed)</td><td>2.160 m (0.653 m ahead)</td></tr>
+<tr><td>3 s straight pull (OSM / full coarse drift)</td><td>0.004 m (drift)</td><td>-0.007 m / 0.240 m</td></tr>
+<tr><td>3 s real-route-swap wrong-turn dive</td><td>0.046 m</td><td>0.245 m</td></tr>
+<tr><td>Trust gate (clean turn / OSM str / drift str / real-swap)</td><td>0.940 / n/a / 0.061 / 0.181</td><td>0.822 / 0.163 / 0.067 / 0.152</td></tr>
+<tr><td>Standstill launch accel (clear road / behind lead)</td><td>0.511 / 0.015 m/s²</td><td>0.692 / 0.010 m/s²</td></tr>
+<tr><td><code>none</code>-mode isolation delta</td><td>0.0000</td><td>0.0000</td></tr>
+</tbody>
+</table>
+<p>The reference PyTorch implementation and deterministic invariant test suite are published in <a href="https://github.com/cipher982/g55-public/tree/main/route-adapter"><code>route-adapter/</code></a>.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>Five-mode 60-scene closed-loop AlpaSim evaluation (clean, OSM drift, full coarse drift, wrong-turn, and route-off control) is still running; offline canary gates are a necessary check, not closed-loop proof.</li>
+<li>Zero-shot replay on real G55 dual-camera drives with causal map-anchored Valhalla OSM routes (119 windows prepared, 1.12 m median snap error) has not been scored on this checkpoint yet.</li>
+<li>The 147 untouched validation scenes and 147 sealed vault scenes have not been read. Nothing has been deployed to the truck.</li>
+</ul>

@@ -1,5 +1,14 @@
-"""Standalone reference primitives for coarse-map route geometry, memory, and corruption."""
+"""Standalone reference primitives for coarse-map route geometry, memory, and Odd-Even FiLM adaptation."""
 
+from .odd_even_adapter import (
+    AdapterOutput,
+    OddEvenFiLMRouteAdapter,
+    RouteAdapterConfig,
+    action_to_trajectory,
+    extract_zero_leak_disagree_17,
+    limit_decel,
+    rollout_action_xy_torch,
+)
 from .route_geometry import (
     CausalRouteMemory,
     CoarseMapRouteCorruptor,
@@ -21,21 +30,28 @@ from .route_geometry import (
 )
 
 __all__ = [
+    "AdapterOutput",
     "CausalRouteMemory",
     "CoarseMapRouteCorruptor",
     "CoarseMapStepDiagnostics",
     "CoarseRouteCorruptionConfig",
     "NUM_ROUTE_MEMORY_PTS",
     "NUM_ROUTE_PTS",
+    "OddEvenFiLMRouteAdapter",
     "ROUTE_LOOKAHEADS_M",
     "ROUTE_MEMORY_S_M",
+    "RouteAdapterConfig",
     "VALID_CORRUPTION_MODES",
+    "action_to_trajectory",
     "apply_kinematic_gps_lag",
     "compute_polyline_tangents_and_normals",
     "ego_to_world",
     "extract_coarse_route_5pt",
     "extract_route_memory_points",
+    "extract_zero_leak_disagree_17",
     "is_genuine_turn_sample",
+    "limit_decel",
+    "rollout_action_xy_torch",
     "route_curvature_info",
     "world_to_ego",
 ]

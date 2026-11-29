@@ -17,8 +17,8 @@
    "name": "Tablet",
    "text": "A Galaxy Tab Active5 Pro in the cabin running a dashboard written for this truck, with a voice assistant. It shows the decoded vehicle state and the driving model's path.",
    "hardware": "Galaxy Tab Active5 Pro",
-   "software": "dashboard v139, Kotlin and Compose; voice assistant",
-   "since": "2026-11-05",
+   "software": "dashboard v144, Kotlin and Compose; voice assistant",
+   "since": "2026-11-18",
    "domain": "e"
   },
   {
@@ -37,7 +37,7 @@
    "name": "Jetson Orin NX 16 GB",
    "text": "Runs comma's N16 driving model (406M parameters) with TensorRT at 20 Hz on the truck's cameras, with YOLO26s for objects and SegFormer-B0 for free ground beside it.",
    "hardware": "Jetson Orin NX 16 GB, 2 TB NVMe",
-   "software": "N16, TensorRT fp16, 32.5 ms a step; YOLO26s at 10 Hz; SegFormer-B0 at 5 Hz",
+   "software": "rig-adapted N16, TensorRT fp16, 20.6 ms a step; YOLO26s at 10 Hz; SegFormer-B0 at 5 Hz",
    "since": "2026-10-26",
    "domain": "p"
   },
@@ -66,10 +66,10 @@
    "n": 7,
    "kind": "factory",
    "name": "Transmission, 722.6 five-speed",
-   "text": "Controlled by Ultimate-NAG52, the open-source replacement for the factory EGS52, on a firmware build with five G55 patches (since 18 Oct 2026).",
+   "text": "Controlled by Ultimate-NAG52, the open-source replacement for the factory EGS52, on a custom V17 firmware build with G55 patches (updated 21 Nov 2026).",
    "hardware": "722.6 with the Ultimate-NAG52 controller",
-   "software": "firmware V15: upstream dev with 5 G55 patches; live data at 10 Hz",
-   "since": "2026-10-18",
+   "software": "firmware V17: upstream dev with G55 patches; live data at 10 Hz",
+   "since": "2026-11-21",
    "domain": "c"
   },
   {
@@ -106,7 +106,7 @@
  "status": [
   [
    "on the truck",
-   "<b>N16</b> at <b>20 Hz</b>, 32.5 ms a step",
+   "<b>N16</b> at <b>20 Hz</b>, 20.6 ms a step",
    "good"
   ],
   [

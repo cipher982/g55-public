@@ -3,6 +3,17 @@
  "notes": [
   {
    "date": "2026-11-29",
+   "title": "Dual-collapse failure modes in route adaptation, and a zero-leak Odd-Even FiLM SE(2) adapter that passes all six blocking canary gates",
+   "slug": "zero-leak-odd-even-film-route-adapter",
+   "summary": "Twelve controlled GPU spikes and checkpoint forensics uncovered why unconstrained route adapters fail: legacy v5 was 67x to 104x route-dominated, additive vision+route collapsed into route-sign blindness (-0.028 m turn flip), exact-zero clip-start temporal slots caused a 417x LayerNorm gradient spike, raw scene summaries crushed road edges to 0.3 % attention mass, and an initial Odd-Even FiLM model (S10) leaked 1.86 m of phantom steering on agreed curves via r_bend - bend_diff = +b_bend while its raw visual concat memorized clips. The v6.2 redesign (823,941 parameters, published in route-adapter/) uses two strictly separated 17-dim rank-1 disagreement bottlenecks (bit-exact 0.00e+00 curved-road leak), bounded multiplicative FiLM in [0.5, 1.5], active visual dropout, and vision-swap regularization (identical +0.35 m neutralization delta on train and unseen val). Trained 8 epochs on 86,185 frames, it is the first checkpoint to clear Step-0 Autopsy and all 6 of 6 blocking canary gates (4.64 m clean and drifted turn flip, 2.16 m immediate action flip, 0.24 m drift pull, 0.25 m real-swap dive, 0.692 vs 0.010 m/s² standstill launch, 0.153 corrupted-DAgger anchor loss, exact 0.0000 none isolation). Closed-loop 60-scene AlpaSim and real-OSM G55 replay are still running.",
+   "grade": "Measured in offline training spikes, checkpoint forensics, and 6-gate counterfactual canaries across 86,185 public/DAgger frames; mathematical invariants proven by unit tests. Closed-loop AlpaSim and zero-shot G55 replay are pending. Nothing deployed.",
+   "result": "bit-exact 0.00e+00 curved-road leak; identical +0.35 m vision neutralization on train and val; first 86k run passing 6/6 blocking canaries (4.64 m flip, 2.16 m act flip, 0.153 anchor loss, 0.692/0.010 launch)",
+   "n": "12 spikes (56k train / 25k val); 86,185-frame corpus; 6 blocking canary gates",
+   "kind": "measured",
+   "domain": "p"
+  },
+  {
+   "date": "2026-11-29",
    "title": "A route-off control overturns an 0.852 clean score, and rigid-aligned CausalRouteMemory recovers +0.050 under drift with zero retraining",
    "slug": "route-off-control-and-causal-route-memory",
    "summary": "Running the same 0.8520 v5 adapter checkpoint with the route turned off (none mode, 225-parameter launch head intact) scored 0.7518 on 60 AlpaSim scenes (1.67 % off-road), showing that full coarse drift (0.7853) added only +0.0335 over no route (95 % CI [-0.0330, +0.1001], includes zero) and that most clean gains came from un-stalling dead stops. An offline probe on 2,571 real turns proved frozen Fairy Tale vision separates real intersections from swapped walled straights at 93.3 % (vs 50.0 % route-only). Fixing a cold-start geometry bug where a 42 m circular-arc bridge injected 7.7 to 33.8 deg fake S-curves on drifted straights, rigid-aligned CausalRouteMemory plus SE(2) osculating-circle back-extension raised the same checkpoint on the 40 non-saturated drift scenes from 0.7279 (30/40) to 0.7779 (32/40, +0.0500 vs both legacy drift and none, 2 wins and 0 losses) with zero retraining.",

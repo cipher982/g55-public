@@ -1,6 +1,6 @@
 {
  "_doc": "The front page's 'Since December 2025' section. commits: commits per month to the project's private repository (git log on main, counted 2026-11-06; the last month is partial, to 'counted'). milestones: dated, each from the private build log or git history, rewritten under public/AGENTS.md's Boundary. Each milestone: date, text, domain (truck.json domains, or empty).",
- "counted": "2026-11-06",
+ "counted": "2026-11-29",
  "commits": [
   [
    "2025-12",
@@ -48,7 +48,7 @@
   ],
   [
    "2026-11",
-   176
+   994
   ]
  ],
  "milestones": [
@@ -101,6 +101,26 @@
    "2026-11-03",
    "The engine ECU runs patched firmware that accepts a torque request on CAN.",
    "c"
+  ],
+  [
+   "2026-11-21",
+   "Ultimate-NAG52 updated to V17 firmware; gateway adds multi-frame body-module fault scans.",
+   "c"
+  ],
+  [
+   "2026-11-25",
+   "Shared DINOv3 vision backbone and stride-4/8 learned scene head cut parked false motion from 92.8% to 18.8% on held-out drives.",
+   "p"
+  ],
+  [
+   "2026-11-27",
+   "60-scene single-camera closed-loop AlpaSim benchmark established under consumer GPS/OSM map drift across open driving models.",
+   "p"
+  ],
+  [
+   "2026-11-29",
+   "Rigid-aligned CausalRouteMemory (+0.050 drift gain, zero retraining) and zero-leak Odd-Even FiLM SE(2) route adapter clear all six blocking canary gates.",
+   "p"
   ]
  ]
 }
