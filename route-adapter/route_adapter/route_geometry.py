@@ -31,6 +31,11 @@ import numpy as np
 ROUTE_LOOKAHEADS_M: tuple[float, ...] = (15.0, 30.0, 45.0, 60.0, 80.0)
 NUM_ROUTE_PTS: int = len(ROUTE_LOOKAHEADS_M)
 
+ROUTE_MEMORY_BEHIND_M: float = 6.0
+ROUTE_MEMORY_AHEAD_M: float = 72.0
+ROUTE_MEMORY_S_M: tuple[float, ...] = tuple(float(s) for s in range(-6, 73, 3))
+NUM_ROUTE_MEMORY_PTS: int = len(ROUTE_MEMORY_S_M)
+
 _T_IDXS_33 = np.array([10.0 * ((i / 32.0) ** 2) for i in range(33)], dtype=np.float64)
 _PUBLIC_HORIZONS_8 = np.array([0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0], dtype=np.float64)
 
@@ -161,6 +166,530 @@ def route_curvature_info(route_xy: np.ndarray) -> tuple[float, float]:
             if abs(bearing_deg) < 1e-3:
                 bearing_deg = math.degrees(diff)
     return max(abs(bearing_deg), bend_deg), bearing_deg
+
+
+# ---------------------------------------------------------------------------
+# SE(2)-Equivariant Cold-Start Back-Extension & Stateful Causal Route Memory
+# ---------------------------------------------------------------------------
+
+
+def _clean_polyline_xy(pts_xy: np.ndarray, min_spacing_m: float = 1e-4) -> np.ndarray:
+    arr = np.asarray(pts_xy, dtype=np.float64)
+    if arr.size == 0:
+        return np.zeros((0, 2), dtype=np.float64)
+    arr = arr.reshape(-1, 2)
+    arr = arr[np.all(np.isfinite(arr), axis=1)]
+    if len(arr) <= 1:
+        return arr.copy()
+    kept = [arr[0]]
+    thresh = max(1e-4, float(min_spacing_m))
+    for k in range(1, len(arr) - 1):
+        if math.hypot(float(arr[k, 0] - kept[-1][0]), float(arr[k, 1] - kept[-1][1])) >= thresh:
+            kept.append(arr[k])
+    if math.hypot(float(arr[-1, 0] - kept[-1][0]), float(arr[-1, 1] - kept[-1][1])) > 1e-4:
+        kept.append(arr[-1])
+    return np.asarray(kept, dtype=np.float64)
+
+
+def _project_point_to_polyline(
+    pt_xy: np.ndarray,
+    poly_xy: np.ndarray,
+    cum_s: np.ndarray,
+) -> tuple[float, float, int, float]:
+    """Project 2D point `pt_xy` onto polyline `poly_xy` -> `(s_proj, dist2, seg_idx, t_seg)`."""
+    p = np.asarray(pt_xy, dtype=np.float64).reshape(2)
+    d = poly_xy[1:] - poly_xy[:-1]
+    l2 = np.sum(d * d, axis=1)
+    seg_lens = np.sqrt(l2)
+    v = p[None, :] - poly_xy[:-1]
+    t = np.where(l2 > 1e-12, np.sum(v * d, axis=1) / np.maximum(l2, 1e-12), 0.0)
+    t = np.clip(t, 0.0, 1.0)
+    proj = poly_xy[:-1] + t[:, None] * d
+    diff = proj - p[None, :]
+    dist2 = np.sum(diff * diff, axis=1)
+    best_k = int(np.argmin(dist2))
+    best_t = float(t[best_k])
+    s_proj = float(cum_s[best_k] + best_t * seg_lens[best_k])
+    return s_proj, float(dist2[best_k]), best_k, best_t
+
+
+def _signed_along_track_s(ego_pts: np.ndarray) -> np.ndarray:
+    """Compute signed along-track arc length `s_rel` (0 at ego projection, <0 behind, >0 ahead)."""
+    segs = np.diff(ego_pts, axis=0)
+    seg_lens = np.hypot(segs[:, 0], segs[:, 1])
+    cum_s = np.concatenate(([0.0], np.cumsum(seg_lens)))
+    s_proj, _, best_k, best_t = _project_point_to_polyline(np.zeros(2, dtype=np.float64), ego_pts, cum_s)
+
+    if best_k == 0 and best_t <= 1e-6 and seg_lens[0] > 1e-6:
+        t0 = segs[0] / seg_lens[0]
+        if float(np.dot(ego_pts[0], t0)) > 0.0:
+            s_proj = -math.hypot(float(ego_pts[0, 0]), float(ego_pts[0, 1]))
+    elif best_k == len(segs) - 1 and best_t >= 1.0 - 1e-6 and seg_lens[-1] > 1e-6:
+        tn = segs[-1] / seg_lens[-1]
+        if float(np.dot(ego_pts[-1], tn)) < 0.0:
+            s_proj = float(cum_s[-1]) + math.hypot(float(ego_pts[-1, 0]), float(ego_pts[-1, 1]))
+
+    return cum_s - s_proj
+
+
+def _crop_polyline_by_s(
+    pts: np.ndarray,
+    s_rel: np.ndarray,
+    s_min: float,
+    s_max: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Crop `(pts, s_rel)` to `[s_min, s_max]` with exact boundary interpolation."""
+    if len(pts) < 2 or float(s_rel[-1]) < s_min or float(s_rel[0]) > s_max:
+        return np.zeros((0, 2), dtype=np.float64), np.zeros((0,), dtype=np.float64)
+
+    lo = max(float(s_min), float(s_rel[0]))
+    hi = min(float(s_max), float(s_rel[-1]))
+    if hi - lo < 1e-4:
+        return np.zeros((0, 2), dtype=np.float64), np.zeros((0,), dtype=np.float64)
+
+    out_pts: list[np.ndarray] = []
+    out_s: list[float] = []
+    if lo > float(s_rel[0]) + 1e-6:
+        out_pts.append(
+            np.array(
+                [float(np.interp(lo, s_rel, pts[:, 0])), float(np.interp(lo, s_rel, pts[:, 1]))],
+                dtype=np.float64,
+            )
+        )
+        out_s.append(lo)
+
+    mid_mask = (s_rel >= lo - 1e-6) & (s_rel <= hi + 1e-6)
+    for p, sv in zip(pts[mid_mask], s_rel[mid_mask]):
+        if not out_s or float(sv) > out_s[-1] + 1e-4:
+            out_pts.append(p.copy())
+            out_s.append(float(sv))
+
+    if hi < float(s_rel[-1]) - 1e-6 and (not out_s or hi > out_s[-1] + 1e-4):
+        out_pts.append(
+            np.array(
+                [float(np.interp(hi, s_rel, pts[:, 0])), float(np.interp(hi, s_rel, pts[:, 1]))],
+                dtype=np.float64,
+            )
+        )
+        out_s.append(hi)
+
+    if len(out_pts) < 2:
+        return np.zeros((0, 2), dtype=np.float64), np.zeros((0,), dtype=np.float64)
+    return np.asarray(out_pts, dtype=np.float64), np.asarray(out_s, dtype=np.float64)
+
+
+def extract_coarse_route_5pt(
+    polyline_xy: np.ndarray,
+    lookaheads_m: Sequence[float] = ROUTE_LOOKAHEADS_M,
+    *,
+    min_arc_len_m: float = 8.0,
+    extrapolate_min_arc_m: float = 8.0,
+) -> tuple[np.ndarray, float]:
+    """Sample `(K, 2)` coarse route waypoints at fixed arc-length lookaheads `(15, 30, 45, 60, 80) m`.
+
+    Preserves exact SE(2) intrinsic bend invariance even when an incoming polyline starts
+    far ahead of ego (`d0 = 42..94 m` during cold start before `CausalRouteMemory` fills `[0..42 m]`):
+      1. Curved road (`|kappa0| >= 5e-4`, R in `[12, 2000] m`) whose osculating circle passes
+         near ego: back-integrates the exact osculating circle (`< 0.025 m` error on clean
+         R = 25..200 m arcs).
+      2. Straight post-corner leg (`|t_use_y| >= 0.70`, near intersection ahead of ego):
+         constructs an exact L-corner bridge.
+      3. Straight road under arbitrary `(lat_err, yaw_err)` drift: extends backward along the
+         kink-free local entry tangent -> `0.00000 deg` fake bend (exact SE(2) equivariance).
+
+    Returns:
+      `(route_pts (K, 2) float32, route_valid float in {0.0, 1.0})`.
+    """
+    k_pts = len(lookaheads_m)
+    out = np.zeros((k_pts, 2), dtype=np.float32)
+    pts = np.asarray(polyline_xy, dtype=np.float64)
+    if pts.ndim != 2 or pts.shape[1] < 2 or len(pts) == 0:
+        return out, 0.0
+    pts = pts[:, :2]
+    pts = pts[np.all(np.isfinite(pts), axis=1)]
+    if len(pts) == 0:
+        return out, 0.0
+
+    if len(pts) >= 2:
+        pts_clean = _clean_polyline_xy(pts, min_spacing_m=1e-4)
+        if len(pts_clean) < 2:
+            return out, 0.0
+        s_rel = _signed_along_track_s(pts_clean)
+        if float(s_rel[0]) < 0.0 < float(s_rel[-1]):
+            fwd, _ = _crop_polyline_by_s(pts_clean, s_rel, 0.0, float(s_rel[-1]))
+        else:
+            d2 = np.sum(pts_clean * pts_clean, axis=1)
+            fwd = pts_clean[int(np.argmin(d2)) :]
+    else:
+        fwd = pts
+
+    if len(fwd) == 0:
+        return out, 0.0
+    if float(fwd[0, 0]) < -0.5 and abs(float(fwd[0, 1])) < 5.0:
+        ahead_mask = fwd[:, 0] >= -0.5
+        if np.any(ahead_mask):
+            fwd = fwd[int(np.argmax(ahead_mask)) :]
+        else:
+            return out, 0.0
+    if len(fwd) < 2:
+        return out, 0.0
+    if abs(float(fwd[0, 1])) < 5.0 and not np.any(fwd[:, 0] >= 0.0):
+        return out, 0.0
+
+    segs0 = np.diff(fwd, axis=0)
+    lens0 = np.hypot(segs0[:, 0], segs0[:, 1])
+    cum0 = np.concatenate(([0.0], np.cumsum(lens0)))
+    k_ref = int(np.argmin(np.abs(cum0[1:] - min(15.0, float(cum0[-1]))))) + 1
+    v0 = fwd[k_ref] - fwd[0]
+    nv0 = float(math.hypot(float(v0[0]), float(v0[1])))
+    if nv0 > 1e-4:
+        t0 = v0 / nv0
+        s_back_lin = float(np.dot(fwd[0], t0))
+        d0_ego = float(math.hypot(float(fwd[0, 0]), float(fwd[0, 1])))
+        if s_back_lin > 0.25 or d0_ego > 1.0:
+            kappa0 = 0.0
+            l0_arc = float(cum0[k_ref])
+            if d0_ego > 5.0 and float(cum0[-1]) >= 15.0 and len(fwd) >= 3 and k_ref < len(fwd) - 1:
+                k_ref2 = min(
+                    max(k_ref + 1, int(np.argmin(np.abs(cum0[1:] - min(35.0, float(cum0[-1]))))) + 1),
+                    len(fwd) - 1,
+                )
+                if k_ref2 > k_ref:
+                    v1 = fwd[k_ref2] - fwd[k_ref]
+                    l1_arc = float(cum0[k_ref2] - cum0[k_ref])
+                    if float(math.hypot(float(v1[0]), float(v1[1]))) > 1.0 and l1_arc > 1.0:
+                        a0 = math.atan2(float(v0[1]), float(v0[0]))
+                        a1 = math.atan2(float(v1[1]), float(v1[0]))
+                        da = (a1 - a0 + math.pi) % (2.0 * math.pi) - math.pi
+                        kappa0 = da / max(0.5 * (l0_arc + l1_arc), 1.0)
+                        kappa0 = max(-1.0 / 12.0, min(1.0 / 12.0, kappa0))
+
+            used_circle = False
+            if abs(kappa0) >= 5e-4 and d0_ego > 2.0:
+                th0 = math.atan2(float(v0[1]), float(v0[0]))
+                th_start = th0 - 0.5 * kappa0 * l0_arc
+                rad = 1.0 / kappa0
+                cx = float(fwd[0, 0]) - rad * math.sin(th_start)
+                cy = float(fwd[0, 1]) + rad * math.cos(th_start)
+                phi0 = math.atan2(float(fwd[0, 1]) - cy, float(fwd[0, 0]) - cx)
+                phi_near = math.atan2(-cy, -cx)
+                raw_dphi = (phi_near - phi0 + math.pi) % (2.0 * math.pi) - math.pi
+                back_sweep = (-raw_dphi) if kappa0 > 0.0 else raw_dphi
+                if back_sweep < 0.0:
+                    back_sweep += 2.0 * math.pi
+                p_near_x = cx + abs(rad) * math.cos(phi_near)
+                p_near_y = cy + abs(rad) * math.sin(phi_near)
+                near_err = math.hypot(p_near_x, p_near_y)
+                if 1e-3 < back_sweep <= math.radians(110.0) and near_err <= max(12.0, 0.40 * d0_ego):
+                    n_sub = max(8, min(33, int(round(back_sweep * abs(rad) / 2.5)) + 2))
+                    phis = np.linspace(
+                        phi0 - math.copysign(back_sweep, kappa0), phi0, n_sub, dtype=np.float64
+                    )[:-1]
+                    bx = cx + abs(rad) * np.cos(phis)
+                    by = cy + abs(rad) * np.sin(phis)
+                    fwd = np.vstack((np.column_stack((bx, by)), fwd))
+                    used_circle = True
+
+            if not used_circle:
+                k_loc = 1
+                seg0_ang = math.atan2(float(segs0[0, 1]), float(segs0[0, 0]))
+                for j in range(1, len(segs0)):
+                    if float(cum0[j]) >= 5.0:
+                        break
+                    if lens0[j] > 1e-4:
+                        ang_j = math.atan2(float(segs0[j, 1]), float(segs0[j, 0]))
+                        if abs((ang_j - seg0_ang + math.pi) % (2.0 * math.pi) - math.pi) > math.radians(15.0):
+                            break
+                    k_loc = j + 1
+                v_loc = fwd[k_loc] - fwd[0]
+                nv_loc = float(math.hypot(float(v_loc[0]), float(v_loc[1])))
+                t_use = (v_loc / nv_loc) if nv_loc > 1e-4 else t0
+                s_back_loc = float(np.dot(fwd[0], t_use))
+                if s_back_loc > 0.25:
+                    p_near = fwd[0] - s_back_loc * t_use
+                    is_past_corner = (
+                        s_back_loc > 5.0
+                        and abs(float(t_use[1])) >= 0.70
+                        and float(p_near[0]) >= 6.0
+                        and abs(float(p_near[1])) < 0.6 * float(p_near[0])
+                    )
+                    if is_past_corner:
+                        u = np.linspace(0.0, 1.0, 17, dtype=np.float64)[:-1]
+                        b1 = u[:, None] * p_near[None, :]
+                        b2 = p_near[None, :] + u[:, None] * (fwd[0] - p_near)[None, :]
+                        fwd = np.vstack((b1, b2, fwd))
+                    else:
+                        n_sub = 17 if s_back_loc > 5.0 else 4
+                        s_vals = np.linspace(-s_back_loc, 0.0, n_sub, dtype=np.float64)[:-1]
+                        bx = fwd[0, 0] + s_vals * float(t_use[0])
+                        by = fwd[0, 1] + s_vals * float(t_use[1])
+                        fwd = np.vstack((np.column_stack((bx, by)), fwd))
+
+    if len(fwd) < 2:
+        return out, 0.0
+
+    segs = np.diff(fwd, axis=0)
+    seg_lens = np.hypot(segs[:, 0], segs[:, 1])
+    fwd = fwd[np.concatenate(([True], seg_lens > 1e-4))]
+    if len(fwd) < 2:
+        return out, 0.0
+
+    segs = np.diff(fwd, axis=0)
+    seg_lens = np.hypot(segs[:, 0], segs[:, 1])
+    cum_s = np.concatenate(([0.0], np.cumsum(seg_lens)))
+    total_s = float(cum_s[-1])
+    if total_s < float(min_arc_len_m):
+        return out, 0.0
+
+    tail_idx = int(np.searchsorted(cum_s, max(0.0, total_s - 3.0)))
+    tail_vec = fwd[-1] - fwd[min(tail_idx, len(fwd) - 2)]
+    tail_norm = float(math.hypot(float(tail_vec[0]), float(tail_vec[1])))
+    tail_dir = (tail_vec / tail_norm) if tail_norm > 1e-4 else np.array([1.0, 0.0], dtype=np.float64)
+    if tail_dir[0] < -0.2:
+        tail_dir = np.array([1.0, 0.0], dtype=np.float64)
+    elif tail_dir[0] < 0.0:
+        tail_dir = np.array([0.0, float(tail_dir[1])], dtype=np.float64)
+        tn = float(math.hypot(float(tail_dir[0]), float(tail_dir[1])))
+        tail_dir = (tail_dir / tn) if tn > 1e-4 else np.array([1.0, 0.0], dtype=np.float64)
+
+    for idx, dist_m in enumerate(lookaheads_m):
+        L = float(dist_m)
+        if L <= total_s:
+            x = float(np.interp(L, cum_s, fwd[:, 0]))
+            y = float(np.interp(L, cum_s, fwd[:, 1]))
+        elif total_s >= float(extrapolate_min_arc_m):
+            extra = L - total_s
+            x = float(fwd[-1, 0] + tail_dir[0] * extra)
+            y = float(fwd[-1, 1] + tail_dir[1] * extra)
+        else:
+            x = float(fwd[-1, 0])
+            y = float(fwd[-1, 1])
+        out[idx, 0] = x
+        out[idx, 1] = y
+
+    return out, 1.0
+
+
+def extract_route_memory_points(
+    polyline_xy: np.ndarray,
+    sample_s_m: Sequence[float] = ROUTE_MEMORY_S_M,
+    *,
+    behind_m: float = ROUTE_MEMORY_BEHIND_M,
+    ahead_m: float = ROUTE_MEMORY_AHEAD_M,
+    min_arc_len_m: float = 4.0,
+    allow_cold_start_bridge: bool = False,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Resample an ego-frame polyline onto `sample_s_m` (`-6..+72 m`) with explicit per-knot validity.
+
+    Knots inside the observed along-track span receive `point_valid == 1.0`; unobserved
+    prefix or suffix knots are flagged `point_valid == 0.0`.
+    """
+    k_pts = len(sample_s_m)
+    out = np.zeros((k_pts, 2), dtype=np.float32)
+    pt_valid = np.zeros((k_pts,), dtype=np.float32)
+    pts = _clean_polyline_xy(polyline_xy, min_spacing_m=1e-4)
+    if len(pts) < 2:
+        return out, pt_valid, 0.0
+
+    s_rel = _signed_along_track_s(pts)
+    cropped, cropped_s = _crop_polyline_by_s(pts, s_rel, -float(behind_m), float(ahead_m))
+    if len(cropped) < 2:
+        return out, pt_valid, 0.0
+    if float(cropped_s[-1] - cropped_s[0]) < float(min_arc_len_m):
+        return out, pt_valid, 0.0
+
+    s_obs_min = float(cropped_s[0])
+    s_obs_max = float(cropped_s[-1])
+    tail_idx = int(np.searchsorted(cropped_s, max(s_obs_min, s_obs_max - 3.0)))
+    tail_vec = cropped[-1] - cropped[min(tail_idx, len(cropped) - 2)]
+    tail_norm = math.hypot(float(tail_vec[0]), float(tail_vec[1]))
+    tail_dir = (tail_vec / tail_norm) if tail_norm > 1e-4 else np.array([1.0, 0.0], dtype=np.float64)
+
+    for idx, s_q in enumerate(sample_s_m):
+        sq = float(s_q)
+        if s_obs_min - 1e-5 <= sq <= s_obs_max + 1e-5:
+            sq_c = float(np.clip(sq, s_obs_min, s_obs_max))
+            out[idx, 0] = float(np.interp(sq_c, cropped_s, cropped[:, 0]))
+            out[idx, 1] = float(np.interp(sq_c, cropped_s, cropped[:, 1]))
+            pt_valid[idx] = 1.0
+        elif sq > s_obs_max:
+            extra = sq - s_obs_max
+            out[idx, 0] = float(cropped[-1, 0] + tail_dir[0] * extra)
+            out[idx, 1] = float(cropped[-1, 1] + tail_dir[1] * extra)
+            pt_valid[idx] = 0.0
+        elif allow_cold_start_bridge and sq >= 0.0 and s_obs_min > 0.5:
+            frac = float(np.clip(sq / max(s_obs_min, 1e-4), 0.0, 1.0))
+            out[idx, 0] = float(frac * cropped[0, 0])
+            out[idx, 1] = float(frac * cropped[0, 1])
+            pt_valid[idx] = 0.0
+
+    route_valid = 1.0 if float(pt_valid.sum()) >= 2.0 else 0.0
+    return out, pt_valid, route_valid
+
+
+class CausalRouteMemory:
+    """Stateful, parameter-free world-frame route memory (`-6 m .. +72 m`) with rigid SE(2) merge.
+
+    Caches incoming route vertices in world coordinates, aligns the retained near-range
+    prefix onto each new update via the matched forward overlap chord `L`, and transforms
+    the combined polyline back into the current ego frame without synthesizing a fake
+    circular arc across already-observed near-field geometry.
+    """
+
+    def __init__(
+        self,
+        *,
+        behind_m: float = ROUTE_MEMORY_BEHIND_M,
+        ahead_m: float = ROUTE_MEMORY_AHEAD_M,
+        min_vertex_spacing_m: float = 0.5,
+        max_buffer_behind_m: float = 25.0,
+        max_buffer_ahead_m: float = 160.0,
+        reroute_reset_dist_m: float = 25.0,
+        reroute_reset_deg: float = 35.0,
+        rigid_align: bool = True,
+    ) -> None:
+        self.behind_m = float(behind_m)
+        self.ahead_m = float(ahead_m)
+        self.min_vertex_spacing_m = float(min_vertex_spacing_m)
+        self.max_buffer_behind_m = max(float(max_buffer_behind_m), self.behind_m + 5.0)
+        self.max_buffer_ahead_m = max(float(max_buffer_ahead_m), self.ahead_m + 20.0)
+        self.reroute_reset_dist_m = float(reroute_reset_dist_m)
+        self.reroute_reset_deg = float(reroute_reset_deg)
+        self.rigid_align = bool(rigid_align)
+        self._world_pts: np.ndarray = np.zeros((0, 2), dtype=np.float64)
+
+    def reset(self) -> None:
+        self._world_pts = np.zeros((0, 2), dtype=np.float64)
+
+    @property
+    def world_points(self) -> np.ndarray:
+        return self._world_pts.copy()
+
+    def _merge_world_points(self, w_new: np.ndarray) -> None:
+        w_new = _clean_polyline_xy(w_new, min_spacing_m=self.min_vertex_spacing_m)
+        if len(w_new) == 0:
+            return
+        if len(self._world_pts) < 2 or len(w_new) < 2:
+            merged = w_new if len(self._world_pts) == 0 else np.vstack((self._world_pts, w_new))
+            self._world_pts = _clean_polyline_xy(merged, min_spacing_m=self.min_vertex_spacing_m)
+            return
+
+        segs = np.diff(self._world_pts, axis=0)
+        cum_s = np.concatenate(([0.0], np.cumsum(np.hypot(segs[:, 0], segs[:, 1]))))
+        s_join, dist2_join, best_k, best_t = _project_point_to_polyline(w_new[0], self._world_pts, cum_s)
+        if math.sqrt(dist2_join) > self.reroute_reset_dist_m:
+            self._world_pts = w_new
+            return
+
+        keep_prefix = self._world_pts[cum_s < (s_join - self.min_vertex_spacing_m)]
+        if len(keep_prefix) == 0:
+            self._world_pts = w_new
+            return
+
+        if self.rigid_align:
+            p_old_join = self._world_pts[best_k] + best_t * (self._world_pts[best_k + 1] - self._world_pts[best_k])
+            segs_n = np.diff(w_new, axis=0)
+            cum_n = np.concatenate(([0.0], np.cumsum(np.hypot(segs_n[:, 0], segs_n[:, 1]))))
+            overlap_L = min(20.0, float(cum_s[-1]) - s_join, float(cum_n[-1]))
+            if overlap_L >= 2.0:
+                p_old_end = np.array(
+                    [
+                        float(np.interp(s_join + overlap_L, cum_s, self._world_pts[:, 0])),
+                        float(np.interp(s_join + overlap_L, cum_s, self._world_pts[:, 1])),
+                    ],
+                    dtype=np.float64,
+                )
+                p_new_end = np.array(
+                    [
+                        float(np.interp(overlap_L, cum_n, w_new[:, 0])),
+                        float(np.interp(overlap_L, cum_n, w_new[:, 1])),
+                    ],
+                    dtype=np.float64,
+                )
+                vo = p_old_end - p_old_join
+                vn = p_new_end - w_new[0]
+                if math.hypot(float(vo[0]), float(vo[1])) > 1e-4 and math.hypot(float(vn[0]), float(vn[1])) > 1e-4:
+                    ao = math.atan2(float(vo[1]), float(vo[0]))
+                    an = math.atan2(float(vn[1]), float(vn[0]))
+                    da = (an - ao + math.pi) % (2.0 * math.pi) - math.pi
+                    if abs(math.degrees(da)) > self.reroute_reset_deg:
+                        self._world_pts = w_new
+                        return
+                    ca, sa = math.cos(da), math.sin(da)
+                    rel = keep_prefix - p_old_join[None, :]
+                    keep_prefix = (
+                        np.column_stack((ca * rel[:, 0] - sa * rel[:, 1], sa * rel[:, 0] + ca * rel[:, 1]))
+                        + w_new[0][None, :]
+                    )
+
+        merged = np.vstack((keep_prefix, w_new))
+        self._world_pts = _clean_polyline_xy(merged, min_spacing_m=1e-4)
+
+    def _prune_world_buffer(self, ego_x: float, ego_y: float, ego_yaw: float) -> None:
+        if len(self._world_pts) < 2:
+            return
+        ego_pts = world_to_ego(self._world_pts, ego_x, ego_y, ego_yaw)
+        s_rel = _signed_along_track_s(ego_pts)
+        keep = (s_rel >= -self.max_buffer_behind_m) & (s_rel <= self.max_buffer_ahead_m)
+        if int(np.sum(keep)) >= 2:
+            self._world_pts = self._world_pts[keep]
+        elif float(s_rel[-1]) < -self.max_buffer_behind_m:
+            self._world_pts = np.zeros((0, 2), dtype=np.float64)
+
+    def update(
+        self,
+        route_rig_xy: np.ndarray,
+        ego_x: float,
+        ego_y: float,
+        ego_yaw: float,
+    ) -> np.ndarray:
+        """Ingest rig-frame route at `(ego_x, ego_y, ego_yaw)` and return cropped `[-6..+72 m]` ego polyline."""
+        raw = _clean_polyline_xy(route_rig_xy, min_spacing_m=1e-4)
+        if len(raw) > 0:
+            w_new = ego_to_world(raw, ego_x, ego_y, ego_yaw)
+            self._merge_world_points(w_new)
+        self._prune_world_buffer(ego_x, ego_y, ego_yaw)
+        return self.get_ego_polyline(ego_x, ego_y, ego_yaw)
+
+    def get_ego_polyline(self, ego_x: float, ego_y: float, ego_yaw: float) -> np.ndarray:
+        """Transform cached world vertices into current ego frame and crop to `[-behind_m, +ahead_m]`."""
+        if len(self._world_pts) < 2:
+            return np.zeros((0, 2), dtype=np.float64)
+        ego_pts = world_to_ego(self._world_pts, ego_x, ego_y, ego_yaw)
+        s_rel = _signed_along_track_s(ego_pts)
+        cropped, _ = _crop_polyline_by_s(ego_pts, s_rel, -self.behind_m, self.ahead_m)
+        return cropped
+
+    def extract_route_memory_points(
+        self,
+        ego_x: float,
+        ego_y: float,
+        ego_yaw: float,
+        *,
+        sample_s_m: Sequence[float] = ROUTE_MEMORY_S_M,
+        min_arc_len_m: float = 4.0,
+        allow_cold_start_bridge: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray, float]:
+        ego_poly = self.get_ego_polyline(ego_x, ego_y, ego_yaw)
+        return extract_route_memory_points(
+            ego_poly,
+            sample_s_m=sample_s_m,
+            behind_m=self.behind_m,
+            ahead_m=self.ahead_m,
+            min_arc_len_m=min_arc_len_m,
+            allow_cold_start_bridge=allow_cold_start_bridge,
+        )
+
+    def extract_coarse_route_5pt(
+        self,
+        ego_x: float,
+        ego_y: float,
+        ego_yaw: float,
+        *,
+        lookaheads_m: Sequence[float] = ROUTE_LOOKAHEADS_M,
+    ) -> tuple[np.ndarray, float]:
+        ego_poly = self.get_ego_polyline(ego_x, ego_y, ego_yaw)
+        return extract_coarse_route_5pt(ego_poly, lookaheads_m=lookaheads_m)
 
 
 # ---------------------------------------------------------------------------

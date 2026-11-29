@@ -1,0 +1,36 @@
+<h2>What was asked</h2>
+<p>Adding a small low-speed launch head and teacher-anchored fine-tuning lifted a v5 coarse-map adapter from 0.7924 to 0.8520 clean and 0.7853 under full coarse drift on 60 AlpaSim scenes. How much of that score came from genuine route following rather than un-stalling stopped scenes, and why did map drift erase almost the entire gain on the 40 non-saturated scenes?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Route-off control on the same checkpoint.</strong> Evaluated the 0.8520 v5 checkpoint across all 60 scenes with the route turned off (<code>none</code> mode, leaving its 225-parameter standstill launch head active), paired against its clean and drifted runs.</li>
+<li><strong>Offline frozen-vision affordance probe.</strong> Tested whether frozen Fairy Tale representations already carry intersection affordance without unfreezing the backbone on 2,571 real turns from public validation shards, including a real-route-swap test (real turn routes versus shuffled real turn routes pasted onto straight roads, where route-only is 50.0 % chance).</li>
+<li><strong>Rigid-aligned <code>CausalRouteMemory</code> zero-training A/B.</strong> Replaced the stateless 42 m circular-arc cold-start bridge with world-frame <code>CausalRouteMemory</code> (-6 to +72 m) using matched-overlap-chord rigid SE(2) prefix alignment plus exact osculating-circle / kink-safe tangent back-extension, and re-ran the exact same checkpoint under full coarse drift on the 40 non-saturated scenes with zero retraining.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Route-off control overturns the v5 score (60 AlpaSim scenes, same checkpoint):</strong></p>
+<table>
+<thead><tr><th scope="col">Mode</th><th scope="col">Score</th><th scope="col">Pass</th><th scope="col">Off-road</th><th scope="col">Delta vs same-checkpoint <code>none</code> [95 % CI]</th></tr></thead>
+<tbody>
+<tr><td><code>none</code> (route off, launch head active)</td><td>0.7518</td><td>46 / 60</td><td>1.67 %</td><td>reference (+0.0244 vs mapless Fairy Tale)</td></tr>
+<tr><td>Clean HD route</td><td>0.8520</td><td>52 / 60</td><td>3.33 %</td><td>+0.1002 [+0.0333, +0.1835] (6 wins, 0 losses)</td></tr>
+<tr><td>Full coarse drift</td><td>0.7853</td><td>48 / 60</td><td>3.33 %</td><td>+0.0335 [-0.0330, +0.1001] (3 wins, 1 loss; includes zero)</td></tr>
+</tbody>
+</table>
+<p>Most of the clean jump over the earlier 0.7924 baseline came from the route-blind 225-parameter launch head un-stalling dead stops, not improved steering. Under full coarse drift, the gain over turning the route off (+0.0335) was not separated from zero; outside the saturated first 20 scenes (where 11 models tied at 18/20 = 0.9000), drifted routing passed 30/40 against 32/40 for mapless Fairy Tale, and on the back 20 scenes turning the route off beat drifted routing (0.7500 against 0.7000). Across all 40 archived v5 runs, counterfactual turn-flip canaries failed, and moving-teacher anchoring had distilled back onto the baseline's weak, inverted trust gate. All further anchored v5 sweeps and weight souping were stopped.</p>
+<p><strong>Frozen Fairy Tale vision already sees intersections.</strong> On 173 large-turn misses (lateral error at 2 s at least 1.5 m), zero-residual MAE (2.190 m) dropped to 1.365 m with route only, 1.262 m with frozen Fairy Tale vision only, and 1.179 m (-46.2 %) jointly. On the exact real-route-swap affordance test (route-only 50.0 %), frozen vision plus route separated real intersections from walled straights at 93.3 % accuracy (94.0 % true positive, 7.5 % false positive).</p>
+<p><strong>Zero-training <code>CausalRouteMemory</code> A/B on the 40 non-saturated scenes under full drift (same checkpoint, zero retraining):</strong></p>
+<table>
+<thead><tr><th scope="col">Driver route bridge</th><th scope="col">Score</th><th scope="col">Pass</th><th scope="col">Collisions</th><th scope="col">Off-road</th><th scope="col">Corridor exits</th></tr></thead>
+<tbody>
+<tr><td>Route off (<code>none</code>)</td><td>0.7279</td><td>30 / 40</td><td></td><td></td><td></td></tr>
+<tr><td>Legacy 42 m circular-arc bridge (drift)</td><td>0.7279</td><td>30 / 40</td><td>2</td><td>1</td><td>7</td></tr>
+<tr><td>Rigid-aligned <code>CausalRouteMemory</code> (drift)</td><td>0.7779</td><td>32 / 40</td><td>1</td><td>1</td><td>5</td></tr>
+</tbody>
+</table>
+<p>When a route feed starts 42 to 94 m ahead of ego, fitting a 0-deg-clamped circular arc from ego to the first waypoint injects 7.7 to 33.8 deg of fake S-curve bend on drifted straight roads, breaking SE(2) bend invariance and attenuating near-range turns. Replacing it with rigid-aligned <code>CausalRouteMemory</code> and exact osculating-circle back-extension (under 0.025 m error on R = 25 to 200 m circles, 0.000005 deg fake bend on rotated straights) gained +0.0500 over both legacy drift and <code>none</code> (2 wins, 0 losses, zero regressions), closing half the clean-to-drift gap without retraining. Both primitives are published in <a href="https://github.com/cipher982/g55-public/tree/main/route-adapter"><code>route-adapter/</code></a>.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>The A/B covers 40 development scenes in single-camera AlpaSim simulation; 2 wins and 0 losses is a clear mechanism check, not a large-sample confidence interval.</li>
+<li>Wiring <code>CausalRouteMemory</code> does not fix the vision-blind v5 model architecture or its failed turn-flip canaries; the architecture reset follows in the next note.</li>
+<li>Nothing here touched the 147 validation or 147 vault scenes or ran on the truck.</li>
+</ul>

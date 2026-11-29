@@ -2,6 +2,17 @@
  "_doc": "Work notes on the site, newest first by date. Each: date, title, slug, summary, grade (measured, derived, borrowed or hypothetical, and where); the body is site/notes/<slug>.html.",
  "notes": [
   {
+   "date": "2026-11-29",
+   "title": "A route-off control overturns an 0.852 clean score, and rigid-aligned CausalRouteMemory recovers +0.050 under drift with zero retraining",
+   "slug": "route-off-control-and-causal-route-memory",
+   "summary": "Running the same 0.8520 v5 adapter checkpoint with the route turned off (none mode, 225-parameter launch head intact) scored 0.7518 on 60 AlpaSim scenes (1.67 % off-road), showing that full coarse drift (0.7853) added only +0.0335 over no route (95 % CI [-0.0330, +0.1001], includes zero) and that most clean gains came from un-stalling dead stops. An offline probe on 2,571 real turns proved frozen Fairy Tale vision separates real intersections from swapped walled straights at 93.3 % (vs 50.0 % route-only). Fixing a cold-start geometry bug where a 42 m circular-arc bridge injected 7.7 to 33.8 deg fake S-curves on drifted straights, rigid-aligned CausalRouteMemory plus SE(2) osculating-circle back-extension raised the same checkpoint on the 40 non-saturated drift scenes from 0.7279 (30/40) to 0.7779 (32/40, +0.0500 vs both legacy drift and none, 2 wins and 0 losses) with zero retraining.",
+   "grade": "Measured in deterministic single-camera AlpaSim simulation (60-scene route-off control; 40-scene zero-training A/B) and offline on 2,571 public validation turns. Validation and vault splits untouched. Nothing deployed.",
+   "result": "route-off control 0.7518 vs 0.7853 drift (+0.0335, CI includes zero); zero-training CausalRouteMemory lifts 40-scene drift 0.7279 to 0.7779 (+0.0500, 2 wins / 0 losses); frozen vision real-route-swap accuracy 93.3%",
+   "n": "60 AlpaSim scenes (route-off); 40 scenes (zero-training A/B); 2,571 val turns",
+   "kind": "simulation",
+   "domain": "p"
+  },
+  {
    "date": "2026-11-28",
    "title": "Three closed-loop route readouts falsified on frozen Fairy Tale: 1-bit desire, raw plan, and 15-knot unicycle heads",
    "slug": "falsified-readouts-desire-plan-unicycle",

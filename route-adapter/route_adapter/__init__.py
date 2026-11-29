@@ -1,30 +1,40 @@
-"""Standalone reference primitives for coarse-map route geometry and corruption."""
+"""Standalone reference primitives for coarse-map route geometry, memory, and corruption."""
 
 from .route_geometry import (
+    CausalRouteMemory,
     CoarseMapRouteCorruptor,
     CoarseMapStepDiagnostics,
     CoarseRouteCorruptionConfig,
+    NUM_ROUTE_MEMORY_PTS,
     NUM_ROUTE_PTS,
     ROUTE_LOOKAHEADS_M,
+    ROUTE_MEMORY_S_M,
     VALID_CORRUPTION_MODES,
     apply_kinematic_gps_lag,
     compute_polyline_tangents_and_normals,
     ego_to_world,
+    extract_coarse_route_5pt,
+    extract_route_memory_points,
     is_genuine_turn_sample,
     route_curvature_info,
     world_to_ego,
 )
 
 __all__ = [
+    "CausalRouteMemory",
     "CoarseMapRouteCorruptor",
     "CoarseMapStepDiagnostics",
     "CoarseRouteCorruptionConfig",
+    "NUM_ROUTE_MEMORY_PTS",
     "NUM_ROUTE_PTS",
     "ROUTE_LOOKAHEADS_M",
+    "ROUTE_MEMORY_S_M",
     "VALID_CORRUPTION_MODES",
     "apply_kinematic_gps_lag",
     "compute_polyline_tangents_and_normals",
     "ego_to_world",
+    "extract_coarse_route_5pt",
+    "extract_route_memory_points",
     "is_genuine_turn_sample",
     "route_curvature_info",
     "world_to_ego",

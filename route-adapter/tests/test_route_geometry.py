@@ -11,10 +11,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from route_adapter.route_geometry import (
+    CausalRouteMemory,
     CoarseMapRouteCorruptor,
     CoarseRouteCorruptionConfig,
+    ROUTE_LOOKAHEADS_M,
     apply_kinematic_gps_lag,
     ego_to_world,
+    extract_coarse_route_5pt,
     is_genuine_turn_sample,
     world_to_ego,
 )
@@ -109,3 +112,65 @@ def test_is_genuine_turn_rejects_gentle_highway_sweep_and_catches_urban_turn() -
     y_u = np.maximum(0.0, s_urb - 15.0)
     urb_xy = np.column_stack((x_u, y_u))
     assert is_genuine_turn_sample(urb_xy) is True
+
+
+def test_osculating_circle_cold_start_back_extension_accuracy() -> None:
+    for radius in (30.0, 80.0, 200.0):
+        # Circle tangent to +x at origin, curving left, observed only from s = 42 m to 130 m.
+        s_obs = np.linspace(42.0, 130.0, 45)
+        th = s_obs / radius
+        obs_xy = np.column_stack((radius * np.sin(th), radius * (1.0 - np.cos(th))))
+        pts5, valid = extract_coarse_route_5pt(obs_xy)
+        assert valid == 1.0
+        th_gt = np.asarray(ROUTE_LOOKAHEADS_M, dtype=np.float64) / radius
+        gt5 = np.column_stack((radius * np.sin(th_gt), radius * (1.0 - np.cos(th_gt))))
+        max_err = float(np.max(np.linalg.norm(pts5 - gt5, axis=1)))
+        assert max_err < 0.03, f"R={radius}: max_err={max_err:.4f} m"
+
+
+def test_drifted_rotated_straight_far_start_has_zero_fake_bend() -> None:
+    # Straight route starting 45 m ahead, shifted +4 m laterally and rotated +17 deg.
+    s = np.linspace(45.0, 140.0, 25)
+    yaw = math.radians(17.0)
+    base = np.column_stack((s, np.full_like(s, 4.0)))
+    c, sn = math.cos(yaw), math.sin(yaw)
+    rot_pts = np.column_stack((c * base[:, 0] - sn * base[:, 1], sn * base[:, 0] + c * base[:, 1]))
+    pts5, valid = extract_coarse_route_5pt(rot_pts)
+    assert valid == 1.0
+    segs = np.diff(pts5.astype(np.float64), axis=0)
+    angs = np.arctan2(segs[:, 1], segs[:, 0])
+    fake_bend_deg = float(np.max(np.abs(np.degrees((angs - angs[0] + math.pi) % (2.0 * math.pi) - math.pi))))
+    assert fake_bend_deg < 1e-4, f"fake_bend_deg={fake_bend_deg}"
+
+
+def test_causal_route_memory_rigid_align_prevents_drift_stitch_kink() -> None:
+    crm = CausalRouteMemory(rigid_align=True)
+    # Ego drives along +x at 10 m/s for 6 s while incoming routes start 42 m ahead
+    # and carry a slowly drifting lateral offset and heading bias.
+    world_s = np.linspace(0.0, 250.0, 251)
+    for step in range(60):
+        ex = step * 1.0
+        # Incoming coarse route starts 42 m ahead of ego, with slow drift.
+        lat_drift = 2.0 * math.sin(step * 0.06)
+        hdg_drift = math.radians(6.0 * math.cos(step * 0.05))
+        seg_s = world_s[(world_s >= ex + 42.0) & (world_s <= ex + 120.0)] - ex
+        rig_raw = np.column_stack((seg_s, np.full_like(seg_s, lat_drift)))
+        piv = rig_raw[0]
+        c, sn = math.cos(hdg_drift), math.sin(hdg_drift)
+        rel = rig_raw - piv[None, :]
+        rig_drifted = np.column_stack((c * rel[:, 0] - sn * rel[:, 1], sn * rel[:, 0] + c * rel[:, 1])) + piv[None, :]
+        poly = crm.update(rig_drifted, ego_x=ex, ego_y=0.0, ego_yaw=0.0)
+        assert len(poly) >= 2
+
+    # After driving > 42 m, memory covers near-field [0..42 m] with zero fake kink.
+    pts5, valid = crm.extract_coarse_route_5pt(ego_x=59.0, ego_y=0.0, ego_yaw=0.0)
+    assert valid == 1.0
+    segs = np.diff(pts5.astype(np.float64), axis=0)
+    angs = np.arctan2(segs[:, 1], segs[:, 0])
+    max_bend_deg = float(np.max(np.abs(np.degrees((angs - angs[0] + math.pi) % (2.0 * math.pi) - math.pi))))
+    assert max_bend_deg < 0.5, f"max_bend_deg={max_bend_deg}"
+
+    # A >25 m lateral reroute jump resets the buffer cleanly instead of stitching across a chasm.
+    far_jump = np.column_stack((np.linspace(10.0, 90.0, 17), np.full(17, 45.0)))
+    poly_reset = crm.update(far_jump, ego_x=60.0, ego_y=0.0, ego_yaw=0.0)
+    assert float(np.min(poly_reset[:, 1])) > 40.0
