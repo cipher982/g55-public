@@ -129,5 +129,79 @@
   "p": "Perception and models",
   "c": "Control and powertrain",
   "e": "Electrical and CAN"
- }
+ },
+ "photos": [
+  {
+   "file": "g55-exterior-front.jpg",
+   "parts": [],
+   "domain": "",
+   "front": true,
+   "pos": "50% 55%",
+   "alt": "Front three-quarter view of the black 2011 Mercedes-Benz G55 AMG on 33-inch all-terrain tires.",
+   "caption": "2011 Mercedes-Benz G55 AMG (W463) on 33-inch all-terrain tires."
+  },
+  {
+   "file": "cabin-tablet-drive.jpg",
+   "parts": [2],
+   "domain": "e",
+   "front": true,
+   "pos": "50% 48%",
+   "alt": "Galaxy Tab Active5 Pro mounted above the W463 differential-lock switches showing the live DRIVE dashboard.",
+   "caption": "Galaxy Tab Active5 Pro mounted above the W463 differential-lock switches. The DRIVE screen plots the driving model's planned path beside live ECU torque, temperatures, and true speed."
+  },
+  {
+   "file": "cabin-tablet-visor-camera.jpg",
+   "parts": [1, 2],
+   "domain": "p",
+   "front": false,
+   "pos": "50% 46%",
+   "alt": "Cabin view showing the dash-mounted Galaxy Tab Active5 Pro and the 3D-printed dual-camera housing on the passenger sun-visor bracket.",
+   "caption": "Cabin hardware layout: the Galaxy Tab Active5 Pro sits on the dash in 3D vehicle state view while the dual-camera enclosure hangs from the passenger sun-visor bracket."
+  },
+  {
+   "file": "printed-visor-camera-mount.jpg",
+   "parts": [1],
+   "domain": "p",
+   "front": false,
+   "pos": "50% 46%",
+   "alt": "3D-printed slotted truss bracket and matte-black dual-camera enclosure test-fitted to the W463 sun-visor clip.",
+   "caption": "3D-printed slotted truss bracket and matte-black dual-camera housing test-fitted to the W463 passenger sun-visor clip."
+  },
+  {
+   "file": "dual-camera-housing-internals.jpg",
+   "parts": [1],
+   "domain": "p",
+   "front": false,
+   "pos": "50% 40%",
+   "alt": "Open 3D-printed dual-camera enclosure holding the ELP AR0234 narrow USB camera board and the Arducam IMX662 wide camera board with heatsink.",
+   "caption": "Inside the 3D-printed dual-camera housing with brass heat-set inserts: ELP AR0234 narrow USB camera board on the left and Arducam IMX662 wide camera board with heatsink on the right."
+  },
+  {
+   "file": "trunk-compute-battery-wall.jpg",
+   "parts": [3, 4, 5],
+   "domain": "e",
+   "front": true,
+   "pos": "50% 52%",
+   "alt": "Cargo-bay compute and power board with a 314 Ah LiFePO4 battery strapped to the floor, dual Victron Orion-Tr DC-DC chargers, fuse and relay block, Ethernet switch, Raspberry Pi 5 gateway, and Jetson Orin NX.",
+   "caption": "Cargo-bay compute and power board: 314 Ah LiFePO4 battery strapped to the floor, dual Victron Orion-Tr DC-DC chargers, fuse and relay block, Ethernet switch, Raspberry Pi 5 gateway, and Jetson Orin NX."
+  },
+  {
+   "file": "rpi5-nvme-gateway.jpg",
+   "parts": [3],
+   "domain": "e",
+   "front": false,
+   "pos": "50% 56%",
+   "alt": "Raspberry Pi 5 CAN gateway board fitted with an active cooler and 1 TB NVMe PCIe M.2 HAT on a workbench.",
+   "caption": "Raspberry Pi 5 gateway board fitted with an active cooler and a 1 TB NVMe PCIe M.2 HAT during bench setup."
+  },
+  {
+   "file": "jetson-orin-nx-teardown.jpg",
+   "parts": [4],
+   "domain": "p",
+   "front": false,
+   "pos": "50% 50%",
+   "alt": "NVIDIA Jetson Orin NX 16 GB carrier board inside its opened machined-aluminum enclosure beside the dual-heatpipe copper cooler.",
+   "caption": "NVIDIA Jetson Orin NX 16 GB carrier board inside its opened machined-aluminum enclosure beside the dual-heatpipe copper cooler."
+  }
+ ]
 }

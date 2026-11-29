@@ -1445,11 +1445,42 @@ def truck_key() -> str:
             f'<span class="d-k bus">CAN-C</span><span class="d-k bus b">CAN-B</span></p>')
 
 
+def truck_photos(up: str, front_only: bool = False) -> str:
+    items = _j("truck.json").get("photos", [])
+    if front_only:
+        items = [x for x in items if x.get("front")]
+    if not items:
+        return ""
+    figs = []
+    for ph in items:
+        src = f'{up}photos/{ph["file"]}'
+        parts = ph.get("parts") or []
+        badges = "".join(
+            f'<a class="ph-n d{ph.get("domain", "")}" href="{up}truck/index.html#p{n}">{n}</a>'
+            for n in parts
+        )
+        prefix = f'<span class="ph-b">{badges}</span> ' if badges else ""
+        style = f' style="object-position:{esc(ph["pos"])}"' if ph.get("pos") else ""
+        cls = f'ph d{ph["domain"]}' if ph.get("domain") else "ph"
+        figs.append(
+            f'<figure class="{cls}">'
+            f'<a href="{esc(src)}"><img src="{esc(src)}" alt="{esc(ph["alt"])}" loading="lazy"{style}></a>'
+            f'<figcaption>{prefix}{esc(ph["caption"])}</figcaption></figure>'
+        )
+    grid_cls = "ph-strip" if front_only else "ph-grid"
+    return f'<div class="{grid_cls}">{"".join(figs)}</div>'
+
+
 def truck_index() -> str:
     head = ["#", "Part", "Hardware", "Software, rate", "Since", "What it does"]
+    photos = truck_photos("../", front_only=False)
+    photo_sec = (
+        d_panel("Hardware photographs", "click any photo for full resolution", photos, "photos")
+        if photos else ""
+    )
     return (f'<p class="d-crumb">truck</p><h1 class="d-h1">The truck</h1><p class="d-sum">A 2011 Mercedes-Benz G55 AMG (W463): M113K 5.4 L supercharged V8, '
             f'722.6 five-speed, permanent four-wheel drive, hydraulic steering, no driver-assistance computer from the factory. What was added and what was changed, '
-            f'from the as-built record. Dates are 2026.</p><div class="d-fig">{truck_svg("../")}</div>{truck_key()}{d_table(head, spec_rows("../", full=True))}')
+            f'from the as-built record. Dates are 2026.</p><div class="d-fig">{truck_svg("../")}</div>{truck_key()}{d_table(head, spec_rows("../", full=True))}{photo_sec}')
 
 
 def part_page(p: dict) -> str:
@@ -1550,6 +1581,7 @@ Since December 2025 both CAN buses have been decoded, comma's driving model put 
 <div class="d-tick">{ticker}</div>
 <div class="d-g a" id="truck">{d_panel("The truck", "select a number", f'<div class="d-fig">{truck_svg("")}</div>' + truck_key())}
 {d_panel("What is on it", '<a href="truck/index.html">all parts</a>', d_table(["#", "Part", "Hardware", "Software, rate", "Since"], spec_rows("")) + '<p class="d-src">From the as-built record. Dates are 2026.</p>')}</div>
+{d_panel("Hardware in the truck", '<a href="truck/index.html#photos">all 8 truck photos</a>', truck_photos("", front_only=True))}
 {d_panel("comma's releases on the truck's drives", f'newest first; nothing ranked; newest <a href="{esc(model_link(nw, ""))}">{esc(plain_name(nw))}</a>', matrix(models), "models")}
 <div class="d-g a">{d_panel("Findings", f'{dom_key()} <a href="notes/index.html">{len(notes_)} notes</a>', d_table(["Date", "Finding", "Result", "n", "Grade"], find, "find"), "findings")}
 {d_panel("Open questions", "what decides the next step", d_table(["Question", "Blocks", "Settled by"], opn))}</div>
@@ -2066,6 +2098,8 @@ def main() -> None:
     for f in (SITE / "static").iterdir():
         if f.is_file():
             shutil.copy2(f, out / f.name)
+        elif f.is_dir():
+            shutil.copytree(f, out / f.name, dirs_exist_ok=True)
     tag = cfg["site_name"]
     xr = {k: v for k, v in xray_sets(root).items() if k in by_id(models)}
     for m in models:

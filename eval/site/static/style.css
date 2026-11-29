@@ -641,6 +641,27 @@ svg.d-bar .rg { stroke: var(--muted); stroke-width: 1.5; } svg.d-bar .pt { fill:
 .kz-out b { font: 500 24px/1.1 var(--mono, ui-monospace, monospace); color: var(--ink); }
 .kz-note { margin: 0; font-size: 14px; color: var(--muted); }
 
+/* ---------------------------------------------------------------- hardware photographs */
+.ph-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.ph-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+.ph-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 8px 0; max-width: 960px; }
+.ph { margin: 0; border: 1px solid var(--rule); background: var(--panel); overflow: hidden; display: flex; flex-direction: column; }
+.ph > a { display: block; line-height: 0; background: var(--wash); }
+.ph img { width: 100%; height: auto; display: block; }
+.ph-strip .ph img, .ph-pair .ph img, .ph-single img { aspect-ratio: 4 / 3; object-fit: cover; }
+.ph-grid .ph img { aspect-ratio: 5 / 4; object-fit: cover; }
+.ph figcaption { padding: 7px 9px; font-size: 12px; line-height: 1.4; color: var(--muted); border-top: 1px solid var(--rule); flex: 1; }
+.ph-single { max-width: 440px; margin: 10px 0; }
+.ph-b { display: inline-flex; gap: 4px; margin-right: 4px; vertical-align: 1px; }
+.ph-n { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; font: 600 10.5px/1 var(--mono); color: #fff; background: var(--d, var(--ink2)); text-decoration: none; }
+.ph-n:hover { filter: brightness(1.1); }
+@media (max-width: 1080px) {
+  .ph-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .ph-strip, .ph-grid, .ph-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Mobile: the desktop guide table becomes cards, wide tables scroll, the nav and calculator stack. */
 .gcards { display: none; }
 @media (max-width: 720px) {

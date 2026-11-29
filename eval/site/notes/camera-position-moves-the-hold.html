@@ -1,5 +1,9 @@
 <h2>What was asked</h2>
 <p>N16 is comma's driving model (<code>96244b1f_12800</code>). In bench8, the closed-loop simulator built here (the model steers a simulated truck while the camera view is redrawn from recorded frames), the camera models end a few tenths of a metre left of the driver's recorded path. A "push" moves the simulated truck 1.0 or 1.5 m sideways; "recovery" is the share of pushes it returns from. The question was how much of that leftward hold comes from where the camera sits on the truck, and whether a correction can remove it. N16 centres its camera in the lane, so a lens off the truck's centreline should shift where it holds the truck.</p>
+<figure class="ph dp ph-single">
+  <a href="../photos/printed-visor-camera-mount.jpg"><img src="../photos/printed-visor-camera-mount.jpg" alt="3D-printed slotted truss bracket and matte-black dual-camera enclosure test-fitted to the W463 sun-visor clip." loading="lazy" style="object-position:50% 46%"></a>
+  <figcaption>3D-printed slotted truss bracket and matte-black dual-camera housing test-fitted to the W463 passenger sun-visor clip.</figcaption>
+</figure>
 <h2>What was done</h2>
 <ul>
 <li>Saved simulator runs on 198 day windows: median end offset (+ is left) was +0.14 m for N16, and -0.01 m for the oracle (a controller given the true pose). It was +0.09 to +0.10 on the mirror mounts and +0.14 to +0.20 on the passenger-visor mount. It is flat from about 4 s, and the models' lane centre is already left of the path in the first view. Two causes fit and these data could not separate them: the camera sitting right of centre, and the driver driving right of the lane centre.</li>

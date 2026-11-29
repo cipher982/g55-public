@@ -4,6 +4,11 @@ Put 35-inch tires on a W463 G-Wagon and the speedometer reads about 9 percent lo
 
 The read path is verified on the truck. The write path is bench-only until the EEPROM header checksum is solved. Nothing in this guide has been written to a vehicle.
 
+<figure class="ph ph-single">
+  <a href="../photos/g55-dirt-road-tires.jpg"><img src="../photos/g55-dirt-road-tires.jpg" alt="Rear three-quarter view of the 2011 G55 AMG on a dirt forest road with 33-inch tires." loading="lazy" style="object-position:50% 72%"></a>
+  <figcaption>The 2011 G55 AMG on 33-inch tires along an unpaved road. Taller tires reduce wheel revolutions per mile, so the factory KI203M K-Zahl under-reads both speed and distance.</figcaption>
+</figure>
+
 ## How much off is your speedometer?
 
 The cluster computes speed and distance from the wheel-speed signal and a distance impulse number, the K-Zahl. The number is matched to the tire's rolling circumference. Fit a taller tire and the same number of wheel turns covers more ground, so the indicated speed falls below the actual speed and the odometer counts less distance than the truck travels.
