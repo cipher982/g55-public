@@ -1,0 +1,44 @@
+<h2>What was asked</h2>
+<p>Why did high-resolution visual tokens diverge between truck training frames and simulation or evaluation frames, how does the unified Option 3c 768x432 scene model (Pillar A v7) score across the 12 locked truck validation gates and TensorRT 10.3 export, and what caused the remaining 3D-to-2D projection errors during recorded-drive replay?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Camera geometry parity audit and Option 3c unification.</strong> Measured real-frame token shift between native truck crops (<code>cy = 239.8</code>) and the Option 3c 768x432 level warp (40 deg horizontal FOV, <code>fx = fy = 1054.3</code>, <code>cx = 384.0</code>, <code>cy = 129.6</code>, level extrinsics, matching ray coordinates), then locked all four consumers (scene training cache, offline policy feature extraction, 3DGS simulation, and live Jetson runner) onto Option 3c with single-frame parity checks.</li>
+<li><strong>Two-seed Pillar A v7 validation and TensorRT 10.3 audit.</strong> Trained the 768x432 GroupNorm scene model across two random seeds on public 3D frames and truck development drives, evaluated all 12 promotion gates on 14 held-out truck drives, and audited TensorRT 10.3 FP16 export parity and CUDA-Graph latency.</li>
+<li><strong>50 s recorded-drive replay and IMU roll geometry audit.</strong> Replayed Pillar A v7 over 398 frames (50 s) of a recorded drive through deterministic physics checks, fixed Option 3c box unwarping back to upright 1920x1200 alongside moving-vehicle velocity pretraining weights and 2.0-sigma velocity gate parity, audited raw IMU roll injection into camera <code>rpy[0]</code> across 49 recorded drives (plus a 12-drive sign comparison), and inspected the remaining vertical projection offset against the training depth-supervision mask.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Native crop vs Option 3c token shift and three-path parity.</strong> On a real truck frame, feeding the native crop instead of the Option 3c level warp dropped high-resolution token cosine similarity to 0.8605 mean (0.5829 minimum, 0.5981 relative L2, 0.760 on the horizon row, 0.868 valid-pixel fraction). Unifying all four consumers on Option 3c passed 6 of 6 three-path parity checks and achieved 0.999983 live-vs-offline cosine similarity across 75,213 extracted token frames (0.983 to 0.997 across shard sets).</p>
+<p><strong>Pillar A v7 across 12 locked validation gates (14 held-out truck drives, two seeds):</strong></p>
+<table>
+<thead><tr><th scope="col">Metric or gate</th><th scope="col">Pillar A v7 (Option 3c)</th><th scope="col">Gate status</th></tr></thead>
+<tbody>
+<tr><td>In-path AP (&lt;40 m / 40 to 80 m)</td><td>0.935 (spread 0.000) / 0.927</td><td>Cleared</td></tr>
+<tr><td>In-path F1 (40 to 80 m)</td><td>0.852</td><td>Cleared (recovered prior 0.843 regression)</td></tr>
+<tr><td>Road-edge MAE / missing road at junctions</td><td>0.340 m / 0.062</td><td>Cleared</td></tr>
+<tr><td>Turned parked-vehicle motion / lane-under-wheels</td><td>0.000 / 0.000 (spread 0.000)</td><td>Cleared</td></tr>
+<tr><td>Parked false motion &gt;0.5 m/s / parked-vs-moving AUC</td><td>0.371 (spread 0.005) / 0.804 (spread 0.004)</td><td>Cleared (anti-cheat AUC passed)</td></tr>
+<tr><td>Closing TTC log MAE</td><td>0.413</td><td>Cleared</td></tr>
+<tr><td>TensorRT 10.3 FP16 export &amp; runtime</td><td>1,602 nodes, 8.58e-6 max abs diff, 60.8 MB VRAM, RTX 3090 p95 3.925 ms, Orin NX roofline p95 4.37 ms</td><td>Cleared (9.24 ms headroom inside 25 ms)</td></tr>
+<tr><td>Stop-sign recall (all / 40 to 80 m)</td><td>0.749 / 0.725</td><td>Below target (2 gates)</td></tr>
+<tr><td>In-path F1 (&lt;40 m)</td><td>0.871</td><td>Below target (1 gate)</td></tr>
+</tbody>
+</table>
+<p>Pillar A v7 cleared 9 of 12 validation gates, up from 6 on the prior V6C-v2 baseline.</p>
+<p><strong>Replay fixes and unzeroed wrong-sign IMU roll audit.</strong> On the 50 s recorded drive segment (398 frames), Pillar A v7 restored 5,120 traffic-light detections (against 0 on V6C-v2) and 51 truck detections (against 0), with clean 3D yaw (+2.4 to +5.7 deg same-direction, -172.8 to -178.5 deg oncoming). First-pass replay fixes (Option 3c box unwarp to upright 1920x1200, moving-vehicle velocity pretrain preservation, and 2.0-sigma velocity gate parity) cut severity-3 deterministic physics violations 6.7x (5,503 to 817) and eliminated heading-velocity mismatches (2,924 to 0).</p>
+<p>A geometry audit then proved that the IMU estimator emits raw unzeroed gravity roll (+2 to +4 deg bias on flat ground, and up to +25.4 deg on drives where the trunk unit shifted), and an earlier change had added that raw roll into camera <code>rpy[0]</code> with the wrong sign across the scene runner, replay bridge, and physics checks. Stopping raw IMU roll from tilting <code>rpy[0]</code> (while preserving raw telemetry) improved every projection metric:</p>
+<table>
+<thead><tr><th scope="col">Projection check</th><th scope="col">With wrong-sign raw IMU roll</th><th scope="col">Without IMU roll tilt</th><th scope="col">Change</th></tr></thead>
+<tbody>
+<tr><td>Severity-3 3D-to-2D reprojection mismatches (50 s, 398 frames)</td><td>721</td><td>85</td><td>8.5x reduction</td></tr>
+<tr><td>Median 3D-to-2D box IoU (50 s segment)</td><td>0.160</td><td>0.341</td><td>2.13x increase</td></tr>
+<tr><td>Stop-sign false positives (50 s segment)</td><td>188</td><td>17</td><td>11.1x reduction</td></tr>
+<tr><td>Horizon slope MAE (49 recorded drives)</td><td>4.42 deg</td><td>1.68 deg</td><td>-2.74 deg (lower than +roll and -roll on 10 of 12 native drives)</td></tr>
+</tbody>
+</table>
+<p><strong>Remaining moving-vehicle range overestimate.</strong> After the IMU roll fix, a residual vertical shift of about 55 px remained on moving vehicles in the 50 s segment. Inspection isolated a genuine ~1.74x range overestimate on moving vehicles against a calibrated 0.972x ratio on parked vehicles: the dataset depth-supervision mask enabled <code>depth_valid</code> only on triangulated parked vehicles and stopped anchor vehicles ahead, so moving vehicles received no depth supervision.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>Stop-sign recall (0.749 overall, 0.725 at 40 to 80 m) and near-range in-path F1 (0.871 under 40 m) remain below their promotion gates.</li>
+<li>Rebuilding training warps without roll tilt and adding moving-vehicle depth supervision have not been trained yet (planned for Pillar A v8).</li>
+<li>The 4.37 ms Orin NX p95 figure is a hardware-scaled roofline estimate from RTX 3090 FP16 CUDA-Graph timings (3.925 ms), not an on-device Jetson measurement; nothing has been deployed to the truck.</li>
+</ul>

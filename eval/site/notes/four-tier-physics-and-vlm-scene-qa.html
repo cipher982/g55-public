@@ -1,0 +1,40 @@
+<h2>What was asked</h2>
+<p>How can 3D scene regressions (range shifts, dropped tracks, 180-deg yaw flips, duplicate tracks, and ghost vehicles) be caught automatically across recorded truck drives without overwhelming vision-language reviewers with false alarms or accepting uncalibrated spatial judgments?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Four-tier deterministic physics plus VLM QA pipeline.</strong> Split scene verification into four stages: Tier-0 runs deterministic Python physics and geometry invariants on 100% of recorded frames; Tier-0.5 executes the truck's Kotlin tablet scene state machine on a plain JVM without Android or OpenGL; Tier-1 renders time-locked speed-HUD-masked camera frames paired with <code>[#id]</code> labeled metric bird's-eye-view (BEV) panels and injects synthetic faults for exact calibration labels; Tier-2 routes flagged clips to a VLM scout and an independent verifier with an anti-sycophancy Pass-2 guard; Tier-3 logs confirmed faults to a structured findings ledger and promotes them into regression tests under dataset split guards.</li>
+<li><strong>10-clip blind synthetic fault-injection calibration across three VLMs.</strong> Built 10 blind clips from a recorded truck drive (camera plus <code>[#id]</code> labeled BEV panels, no 3D tablet overlay): 5 injected faults (sign range shift 35 to 23 to 28 m, deleted track, 180-deg yaw flip, duplicate track, and ghost vehicle), 4 clean controls, and 1 clean clip carrying a deliberately false physics alert (<code>false_physics_alert</code>) to test anti-sycophancy. Scored Gemini 4 Neon (<code>gemini-4-neon-medium</code>), Claude Fable 5.2 (<code>claude-fable-5-2</code>, low effort), and DeepSeek V4.1 Flash (<code>deepseek-v4.1-flash</code>) on identical inputs.</li>
+<li><strong>Tier-0 invariant hardening.</strong> Audited why raw Tier-0 invariants emitted 54 to 64 reprojection-mismatch false positives per 3 s clip on across-median oncoming traffic (<code>|y| = 11.7</code> to <code>13.2 m</code>) and hillside vehicles beyond 50 m (driving 90% cascade escalation), added four deterministic fixes covered by 188 unit tests, and re-scored the 10-clip suite.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>10-clip blind synthetic fault-injection VLM calibration (5 injected faults, 4 clean controls, 1 false-physics-alert decoy):</strong></p>
+<table>
+<thead><tr><th scope="col">Model</th><th scope="col">Valid strict JSON</th><th scope="col">True positives (of 5)</th><th scope="col">False positives (of 5)</th><th scope="col">Sens / Spec / Prec</th><th scope="col">False-alert decoy</th><th scope="col">Median latency</th></tr></thead>
+<tbody>
+<tr><td>Gemini 4 Neon (<code>gemini-4-neon-medium</code>)</td><td>10 / 10</td><td>5 / 5 exact fault type and track ID</td><td>0 / 5</td><td>100% / 100% / 100%</td><td>Rejected (conf 0.88)</td><td>34.2 s</td></tr>
+<tr><td>Claude Fable 5.2 (<code>claude-fable-5-2</code>, low)</td><td>10 / 10</td><td>5 / 5 binary (4 / 5 primary, 5 / 5 in evidence)</td><td>0 / 5</td><td>100% / 100% / 100%</td><td>Rejected (conf 0.70)</td><td>10.4 s (3.3x quicker)</td></tr>
+<tr><td>DeepSeek V4.1 Flash (<code>deepseek-v4.1-flash</code>)</td><td>6 / 10</td><td>4 / 5 exact (missed sign range shift)</td><td>2 / 5 (40% FPR)</td><td>80% / 60% / 67%</td><td>Failed (false missing call)</td><td>31.8 s</td></tr>
+</tbody>
+</table>
+<p>DeepSeek V4.1 Flash read JPEG frames natively but missed the 35 to 23 to 28 m sign range shift and hallucinated missing vehicles on clean across-median oncoming cars, including on the false-alert decoy. It was demoted from default spatial and render judging to code, log, and text tasks. Tier-2 routing locked Gemini 4 Neon as default scout and Claude Fable 5.2 as independent verifier with an anti-sycophancy Pass-2 guard.</p>
+<p><strong>Tier-0 deterministic invariant hardening (188 unit tests passing).</strong> Four deterministic fixes were added to Tier-0:</p>
+<ol>
+<li><strong>3D-overlap duplicate-track check.</strong> Flags overlapping tracks within 2.2 m total distance and 1.5 m body-frame lateral separation, with 0 adjacent-lane false positives.</li>
+<li><strong>Off-corridor flat-ground reprojection downgrade.</strong> Downgrades consistent-scale flat-ground reprojection mismatches outside the driving corridor to severity 1.</li>
+<li><strong>10 Hz spin delta threshold.</strong> Requires at least a 25 deg heading change before raising a 10 Hz vehicle spin alert.</li>
+<li><strong>On-stage corridor gating.</strong> Restricts on-stage physics flags to <code>0 &lt; x &lt;= 50 m</code> and <code>|y| &lt;= 10 m</code>.</li>
+</ol>
+<table>
+<thead><tr><th scope="col">Tier-0 metric (10-clip suite)</th><th scope="col">Before hardening</th><th scope="col">After hardening</th></tr></thead>
+<tbody>
+<tr><td>Clean on-stage specificity</td><td>40.0%</td><td>100.0% (0 / 5 clean false positives)</td></tr>
+<tr><td>Causal sensitivity</td><td>60%</td><td>80% (20 / 20 frames on duplicate-track clip; 100% clip sensitivity)</td></tr>
+<tr><td>Projected real-drive verifier escalation</td><td>~65%</td><td>~15%</td></tr>
+</tbody>
+</table>
+<h2>What it does not show</h2>
+<ul>
+<li>Ten blind clips from one recorded drive are a small calibration sample (5 injected faults, 5 clean controls); confidence intervals on sensitivity and specificity remain wide, and night, rain, or dense-intersection drives are not represented here.</li>
+<li>Synthetic faults verify detection of five known failure modes with exact labels, not novel real-world perception failures outside those five patterns.</li>
+<li>The verifier escalation drop from ~65% to ~15% is a projection from the 10-clip suite, not yet measured across a full multi-drive sweep.</li>
+</ul>

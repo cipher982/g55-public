@@ -1,6 +1,6 @@
 {
  "_doc": "The front page's 'Since December 2025' section. commits: commits per month to the project's private repository (git log on main, counted 2026-11-06; the last month is partial, to 'counted'). milestones: dated, each from the private build log or git history, rewritten under public/AGENTS.md's Boundary. Each milestone: date, text, domain (truck.json domains, or empty).",
- "counted": "2026-11-29",
+ "counted": "2026-12-01",
  "commits": [
   [
    "2025-12",
@@ -48,7 +48,11 @@
   ],
   [
    "2026-11",
-   994
+   1062
+  ],
+  [
+   "2026-12",
+   11
   ]
  ],
  "milestones": [
@@ -120,6 +124,16 @@
   [
    "2026-11-29",
    "Rigid-aligned CausalRouteMemory (+0.050 drift gain, zero retraining) and zero-leak Odd-Even FiLM SE(2) route adapter clear all six blocking canary gates.",
+   "p"
+  ],
+  [
+   "2026-12-01",
+   "Canonical 768x432 Option 3c scene model clears 9 of 12 truck validation gates; IMU roll fix cuts 3D-to-2D reprojection mismatches 8.5x.",
+   "p"
+  ],
+  [
+   "2026-12-01",
+   "Unfrozen on-policy action with Head-Side HR Fusion reaches 0.7768 (48/60) on 60-scene AlpaSim (+0.0567 vs matched No-HR) within the combined Orin NX budget.",
    "p"
   ]
  ]
