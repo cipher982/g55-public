@@ -44,9 +44,9 @@
    "p"
   ],
   [
-   "Does the zero-leak Odd-Even FiLM SE(2) route adapter clear the +0.08 gain and 3.0% off-road bar under map drift on 60 scenes and untouched 147-scene validation?",
-   "coarse-map route adaptation on a frozen driving policy",
-   "five-mode closed-loop AlpaSim runs and real-OSM G55 zero-shot replay",
+   "Does camera-agnostic Pillar A v8 (plucker_native) paired with unfrozen on-policy Head-Side HR v3 clear the +0.08 gain and 3.0% off-road bar under map drift on 60 scenes, untouched 147-scene validation, and on-device Orin NX benchmarks?",
+   "camera-agnostic 3D scene view and closed-loop coarse-map route following",
+   "two-seed 60-scene clean/drift AlpaSim runs, on-device Orin NX trtexec timing, and single-shot 147-scene validation",
    "p"
   ]
  ]

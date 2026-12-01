@@ -52,7 +52,7 @@
   ],
   [
    "2026-12",
-   11
+   35
   ]
  ],
  "milestones": [
@@ -134,6 +134,16 @@
   [
    "2026-12-01",
    "Unfrozen on-policy action with Head-Side HR Fusion reaches 0.7768 (48/60) on 60-scene AlpaSim (+0.0567 vs matched No-HR) within the combined Orin NX budget.",
+   "p"
+  ],
+  [
+   "2026-12-01",
+   "Camera warp audit retires all road-plane warps; Pillar A v8 moves to undistorted 9-D Plucker and CoIn3D conditioning with separable TensorRT (K, R, t) projection.",
+   "p"
+  ],
+  [
+   "2026-12-01",
+   "Closed-loop causal ablations trace 88% of v2.2b drift collapse to heading rotation; four-point sweep locks w_drift_consist at 0.5 with 0.061 m low-speed directional pull.",
    "p"
   ]
  ]
