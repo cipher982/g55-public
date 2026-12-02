@@ -143,12 +143,12 @@
   ],
   [
    "2026-12-01",
-   "Closed-loop causal ablations trace 88% of v2.2b drift collapse to heading rotation; four-point sweep locks w_drift_consist at 0.5 with 0.061 m low-speed directional pull.",
+   "Closed-loop causal ablations trace 88% of v2.2b drift collapse to heading rotation; four-point offline sweep initially selects w_drift_consist = 0.5 (later overturned by the 2026-12-02 closed-loop sweep).",
    "p"
   ],
   [
    "2026-12-02",
-   "Zero-warp Pillar A v8 (plucker_native) fixes metric depth and pitched-camera rays, clears 9 validation gates on 14 held-out truck drives (1 regression left), and passes TensorRT 10.3 FP16 parity (1.05e-5 max diff, 46.3 MB VRAM).",
+   "Zero-warp Pillar A v8 (plucker_native) fixes metric depth and pitched-camera rays, clears 9 individual validation gates on 14 held-out truck drives (overall passes = False, 1 regression left), and passes TensorRT 10.3 FP16 parity (1.05e-5 max diff, 46.3 MB VRAM).",
    "p"
   ],
   [
