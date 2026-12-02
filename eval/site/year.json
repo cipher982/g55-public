@@ -1,6 +1,6 @@
 {
  "_doc": "The front page's 'Since December 2025' section. commits: commits per month to the project's private repository (git log on main, counted 2026-11-06; the last month is partial, to 'counted'). milestones: dated, each from the private build log or git history, rewritten under public/AGENTS.md's Boundary. Each milestone: date, text, domain (truck.json domains, or empty).",
- "counted": "2026-12-01",
+ "counted": "2026-12-02",
  "commits": [
   [
    "2025-12",
@@ -52,7 +52,7 @@
   ],
   [
    "2026-12",
-   35
+   52
   ]
  ],
  "milestones": [
@@ -144,6 +144,16 @@
   [
    "2026-12-01",
    "Closed-loop causal ablations trace 88% of v2.2b drift collapse to heading rotation; four-point sweep locks w_drift_consist at 0.5 with 0.061 m low-speed directional pull.",
+   "p"
+  ],
+  [
+   "2026-12-02",
+   "Zero-warp Pillar A v8 (plucker_native) fixes metric depth and pitched-camera rays, clears 9 validation gates on 14 held-out truck drives (1 regression left), and passes TensorRT 10.3 FP16 parity (1.05e-5 max diff, 46.3 MB VRAM).",
+   "p"
+  ],
+  [
+   "2026-12-02",
+   "Closed-loop 1.80 m visor-mount baseline matrix (all pre-Option-C models at 0.74 to 0.75) and 80-rollout noise check (+/-0.0354 SE) complete; pre-launch audit moves w_drift_consist = 0.25 to provisional and 367,544 multi-height plucker_native frames are verified.",
    "p"
   ]
  ]

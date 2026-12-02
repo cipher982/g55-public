@@ -1,0 +1,63 @@
+<h2>What was asked</h2>
+<p>Does the zero-warp <code>plucker_native</code> Pillar A v8 scene model from the <a href="option-c-camera-agnostic-geometry-reset.html">Option C geometry reset note</a> produce calibrated metric depth across different camera focal lengths and pitches, clear the locked 14-drive truck validation gates against <a href="pillar-a-v7-option3c-scene-and-imu-roll-fix.html">Option 3c Pillar A v7</a>, and pass TensorRT 10.3 FP16 parity?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Metric depth supervision and <code>focal_scale_eff = 1.0</code> parity fix.</strong> Replaced focal-scaled depth targets (<code>z_canon = z_raw * focal_scale_eff</code>) with metric <code>z_raw</code> in public-3D dataset loaders and locked <code>focal_scale_eff = 1.0</code> across all five <code>plucker_native</code> loaders so focal length enters only through <code>CoIn3D</code> priors and Plucker rays with <code>Rig3R</code> dropout, matching downstream extraction and inference callers. Retrained Stage 2 (10 epochs) and checked metric depth on held-out Argoverse 2, PandaSet, and four zero-shot truck drives before Stage 3.</li>
+<li><strong>Horizon-referenced rig-leveled ray fix.</strong> Updated <code>plucker_native</code> mode to feed horizon-referenced rig-leveled rays (<code>[-d_rig_y / d_rig_x, -d_rig_z / d_rig_x]</code> with <code>pitch = 0</code>, <code>roll = 0</code>, and camera height preserved) into the neck ray encoding and high-resolution stem convolutions while keeping exact camera-frame rays for pixel-aligned 2D boxes. Evaluated zero-shot depth on the four pitched-down truck drives with no retraining.</li>
+<li><strong>Stage 3 depth-preservation A/B, two-seed locked validation, TensorRT 10.3 export, and pre-launch audit.</strong> Compared Stage 3 training with and without clean metric Stage 2 depth preservation on 5 held-out out-of-fold truck drives, trained two random seeds on the truck development split for locked 14-drive validation, exported and benchmarked seed 42 under TensorRT 10.3 FP16 CUDA-Graph, replayed a 50 s recorded drive segment (397 frames), and ran an independent pre-launch adversarial code audit.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Public-3D metric depth gate and zero-shot rig-leveled ray fix.</strong> Before the loader fixes, public-3D loaders scaled depth targets by <code>1.270x</code> on Argoverse 2 and <code>1.338x</code> on PandaSet and still passed non-zero <code>focal_scale_eff</code> (<code>1.27x</code> and <code>1.34x</code>) during training while downstream <code>plucker_native</code> callers passed <code>1.0</code>. The initial Stage 2 model predicted <code>1.200x</code> (<code>n = 364</code>) on held-out Argoverse 2, <code>1.300x</code> (<code>n = 650</code>) on held-out PandaSet, and <code>2.17x</code> to <code>3.06x</code> zero-shot across four held-out truck drives. After locking <code>focal_scale_eff = 1.0</code> and metric <code>z_raw</code> targets, clean Stage 2 moved held-out Argoverse 2 (<code>n = 1,452</code>) from <code>1.200x</code> to <code>1.078x</code> and held-out PandaSet (<code>n = 2,509</code>) from <code>1.300x</code> to <code>1.055x</code>.</p>
+<p>The zero-shot truck check exposed a second pitch mismatch: all 86,745 Argoverse 2 and PandaSet Stage 2 frames sit near <code>0.0 deg</code> pitch, while the truck camera pitches down <code>-8.65 deg</code> (<code>-0.151 rad</code>). That pitch shifted vertical camera-frame rays by <code>-0.152</code> inside the neck ray encoding and high-resolution stem, making a 22 m vehicle appear like a 45 to 80 m vehicle on an uphill slope. Switching those layers to horizon-referenced rig-leveled rays is identical to machine precision on level cameras and reduced zero-shot range error across every held-out truck drive with zero retraining:</p>
+<table>
+<thead><tr><th scope="col">Held-out zero-shot truck drive</th><th scope="col">Focal-scaled Stage 2 ratio</th><th scope="col">Metric Stage 2 ratio (MAE)</th><th scope="col">Metric Stage 2 + rig-leveled rays (MAE)</th></tr></thead>
+<tbody>
+<tr><td>Drive A</td><td>2.770x</td><td>2.165x (22.66 m)</td><td>1.688x (15.47 m)</td></tr>
+<tr><td>Drive B</td><td>2.171x</td><td>1.767x (19.99 m)</td><td>1.742x (14.93 m)</td></tr>
+<tr><td>Drive C</td><td>2.382x</td><td>1.386x</td><td>1.232x</td></tr>
+<tr><td>Drive D</td><td>3.056x</td><td>1.379x</td><td>1.267x</td></tr>
+</tbody>
+</table>
+<p><strong>Stage 3 depth-preservation A/B on 5 held-out out-of-fold truck drives.</strong> Warm-starting from clean metric Stage 2 with rig-leveled rays compared dropping depth distillation (<code>--w-pretrain-depth 0.0</code>, 16 epochs) against keeping clean metric depth preservation (<code>--w-pretrain-depth 0.35 --w-pretrain-depth-b 0.10</code>, 14 epochs):</p>
+<table>
+<thead><tr><th scope="col">5-drive OOF metric</th><th scope="col">Option 3c v7</th><th scope="col">v8 without depth preservation (16 ep)</th><th scope="col">v8 with metric depth preservation (14 ep, selected)</th></tr></thead>
+<tbody>
+<tr><td>Parked false motion &gt;0.5 m/s / &gt;1.0 m/s</td><td>0.2961 / not logged</td><td>0.341 / not logged</td><td>0.2030 / 0.1793</td></tr>
+<tr><td>Parked-vs-moving AUC</td><td>not logged</td><td>0.896</td><td>0.9481</td></tr>
+<tr><td>Parked speed MAE</td><td>1.3782 m/s</td><td>1.419 m/s</td><td>0.6797 m/s</td></tr>
+<tr><td>Parked range MAE / triangulated ratio</td><td>9.380 m / not logged</td><td>not logged / 1.027x</td><td>9.325 m / 1.015x</td></tr>
+<tr><td>Turned parked-vehicle motion</td><td>not logged</td><td>not logged</td><td>0.000</td></tr>
+<tr><td>Stop-sign recall (all / 40 to 80 m / 80 m+)</td><td>0.750 / 0.723 / 0.574</td><td>0.849 / not logged</td><td>0.8673 / 0.8443 / 0.6713</td></tr>
+<tr><td>Stops-behind range MAE / TTC</td><td>not logged</td><td>10.75 m / 0.277</td><td>11.32 m / 0.328</td></tr>
+<tr><td>Closing TTC log MAE / N16 lead 15% agreement</td><td>not logged / 30.6%</td><td>not logged</td><td>0.4391 / 42.3%</td></tr>
+<tr><td>Road 10 m MAE / edge MAE / edge viol / jct miss</td><td>not logged</td><td>0.185 m (50 m: 1.019 m)</td><td>0.191 m / 0.526 m / 0.0203 / 0.0959</td></tr>
+</tbody>
+</table>
+<p>Retaining clean metric Stage 2 depth preservation avoided the parked-motion regression seen at <code>--w-pretrain-depth 0.0</code> (where <code>v_dep</code> overfit to <code>-2.674</code>) and cut parked speed MAE roughly in half relative to <code>v7</code> (<code>1.3782</code> to <code>0.6797 m/s</code>). That recipe was selected for two-seed truck fine-tuning.</p>
+<p><strong>Locked 14-drive truck validation (two seeds, zero camera warp).</strong> Frozen Pillar A <code>v8</code> (<code>plucker_native</code>, two seeds) cleared 9 promotion gates (<code>anti_cheat_auc = True</code>, <code>orin_ok = True</code>) and reduced regressions from 3 to 1 relative to Option 3c <code>v7</code>, removing both <code>v7</code> stop-sign recall regressions:</p>
+<table>
+<thead><tr><th scope="col">Locked 14-drive validation metric</th><th scope="col">Option 3c v7</th><th scope="col">Zero-warp v8 (2-seed mean)</th><th scope="col">Delta and gate status</th></tr></thead>
+<tbody>
+<tr><td>Parked false motion &gt;0.5 m/s</td><td>0.371</td><td>0.367 (spread 0.034)</td><td>-0.004; cleared</td></tr>
+<tr><td>Parked-vs-moving AUC</td><td>0.804</td><td>0.841</td><td>+0.037; cleared (<code>anti_cheat_auc = True</code>)</td></tr>
+<tr><td>Turned parked-vehicle motion</td><td>0.000</td><td>0.014</td><td>+0.014; cleared</td></tr>
+<tr><td>Stop-sign recall (all)</td><td>0.749</td><td>0.810</td><td>+6.1 pp; cleared (removed v7 regression)</td></tr>
+<tr><td>Stop-sign recall (40 to 80 m)</td><td>0.725</td><td>0.788</td><td>+6.3 pp; cleared (removed v7 regression)</td></tr>
+<tr><td>Stop-sign range MAE / median first-seen</td><td>not in v7 table</td><td>7.09 m / 98.9 m</td><td>Baseline 7.08 m / 69.1 m; cleared</td></tr>
+<tr><td>In-path AP (&lt;40 m / 40 to 80 m)</td><td>0.935 / 0.927</td><td>0.949 (spread 0.002) / 0.935</td><td>+0.014 / +0.008; cleared</td></tr>
+<tr><td>In-path F1 (40 to 80 m)</td><td>0.852</td><td>0.858</td><td>+0.006; cleared</td></tr>
+<tr><td>In-path F1 (&lt;40 m)</td><td>0.871</td><td>0.884</td><td>+0.013 over v7; sole remaining regression vs 0.906 baseline</td></tr>
+<tr><td>Closing TTC log MAE / stops-behind range MAE</td><td>0.413 / not in v7 table</td><td>0.436 / 11.03 m</td><td>One seed at 10.08 m vs 10.32 m baseline; cleared</td></tr>
+<tr><td>Road-edge MAE / lane-center MAE</td><td>0.340 m / not in v7 table</td><td>0.301 m / 0.374 m</td><td>-3.9 cm edge MAE; lane center within 5 mm of 0.369 m baseline; cleared</td></tr>
+<tr><td>Missing road at junctions / lane-under-wheels</td><td>0.062 / 0.000</td><td>0.058 / 0.001</td><td>-0.004 jct miss; cleared</td></tr>
+</tbody>
+</table>
+<p><strong>ONNX TensorRT 10.3 FP16 parity, runtime budget, and 50 s drive replay.</strong> Exporting seed 42 to ONNX passed the TensorRT 10.3 op whitelist (<code>2,153</code> nodes, <code>0</code> forbidden ops, <code>max_abs_diff = 1.05e-05</code>). On a desktop RTX 3090, FP16 CUDA-Graph latency measured <code>3.571 ms</code> <code>p50</code> and <code>4.106 ms</code> <code>p95</code> with <code>46.3 MB</code> VRAM (<code>14.5 MB</code> lower than <code>v7</code>'s <code>60.8 MB</code>). The analytical Orin NX roofline estimate is <code>4.50 ms</code> <code>p95</code> (<code>+8.51 ms</code> headroom inside the 25 ms budget); this is an analytical roofline estimate, not an on-device hardware measurement. Replaying a 50 s recorded drive segment (397 frames, <code>plucker_native</code>) recorded <code>0</code> history resets, <code>6,276</code> traffic-light detections (<code>+22.6%</code> over <code>v7</code>'s <code>5,120</code>), <code>0</code> heading-velocity mismatches, <code>7</code> sign jumps (down from <code>17</code> on <code>v7</code>), and roughly half as many <code>&gt;0.60</code> background vehicle query activations on upright sample frames (<code>8 / 11 / 15 / 13</code> vs <code>24 / 21 / 19 / 23</code> on <code>v7</code>).</p>
+<p><strong>Pre-launch adversarial audit finding.</strong> An independent pre-launch audit confirmed that both frozen <code>v8</code> seeds descend strictly from the post-fix metric Stage 2 checkpoint (<code>focal_scale_eff = 1.0</code>) and cleared the coordinate, sign, and rig-leveled ray math. It logged one watch item for future <code>v9</code> work: the 2-channel rig-leveled ray angle tensor is computed before applying <code>Rig3R</code> camera-metadata dropout (<code>keep</code>), so the convolutional branch still sees rig-leveled ray angles when the 9-D Plucker map drops out.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>One promotion gate remains below baseline: near-range in-path F1 under 40 m (<code>0.884</code> vs <code>0.906</code> baseline).</li>
+<li>The <code>4.50 ms</code> Orin NX <code>p95</code> latency figure is an analytical roofline estimate scaled from RTX 3090 FP16 CUDA-Graph timings (<code>4.106 ms</code>), not an on-device Jetson <code>trtexec</code> measurement.</li>
+<li>Because <code>Rig3R</code> camera-metadata dropout leaves the 2-channel rig-leveled ray angle tensor active in the convolutional branch, dropout robustness on that pathway remains open for future Pillar A <code>v9</code> work.</li>
+<li>Closed-loop driving performance using frozen Pillar A <code>v8</code> tokens inside Pillar B <code>v3</code> has not run yet, and nothing has been deployed to the truck.</li>
+</ul>
