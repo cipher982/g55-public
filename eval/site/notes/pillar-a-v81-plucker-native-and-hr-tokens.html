@@ -1,0 +1,42 @@
+<h2>What was asked</h2>
+<p>After fixing four silent geometry and loader bugs caught in post-<code>v8</code> code audits (Argoverse 2 ground height offset by <code>0.34 m</code>, non-zero optical-center <code>o_x</code>, PandaSet hill pitch, and stop-sign bearing rotation through <code>R_rig_cam</code>), does zero-warp Pillar A <code>v8.1</code> (<code>plucker_native</code>) tighten metric depth calibration across public and truck cameras, hold its locked 14-drive truck validation envelope, and produce clean high-resolution tokens across the 367,544-frame multi-height driving corpus?</p>
+<h2>What was done</h2>
+<ul>
+<li><strong>Clean Stage 2 pretraining and metric depth gate.</strong> Fixed the four geometry and sampler traps, retrained Pillar A <code>v8.1</code> Stage 2 (<code>plucker_native</code>) from scratch, and evaluated held-out metric depth ratios on Argoverse 2, PandaSet, and four zero-shot held-out truck drives before Stage 3 truck fine-tuning.</li>
+<li><strong>Two-seed Stage 3 truck fine-tuning, TensorRT 10.3 FP16 export, and drive replay.</strong> Fine-tuned two random seeds on the truck development split with clean metric Stage 2 depth preservation, scored both seeds on the locked 14-drive truck validation split, exported and benchmarked seed 42 under TensorRT 10.3 FP16 CUDA-Graph, and replayed a 50 s recorded drive segment (397 frames).</li>
+<li><strong>Multi-height token extraction.</strong> Extracted frozen <code>v8.1</code> <code>plucker_native</code> <code>144x512</code> high-resolution vision tokens across all 19 splits of the 10 multi-height training shards (367,544 frames) and checked every array for finiteness.</li>
+</ul>
+<h2>Result</h2>
+<p><strong>Stage 1 public-3D and zero-shot truck metric depth gate.</strong> Fixing the Argoverse 2 ground-height offset, optical-center <code>o_x = 0</code>, and PandaSet hill pitch tightened held-out metric depth on both public 3D datasets and reduced four-drive zero-shot truck overestimation from <code>1.482x</code> (<code>v8</code>) to <code>1.4022x</code>:</p>
+<table>
+<thead><tr><th scope="col">Dataset or held-out split</th><th scope="col"><code>v8</code> median pred/z_raw</th><th scope="col"><code>v8.1</code> median pred/z_raw</th><th scope="col">Sample count and detail</th></tr></thead>
+<tbody>
+<tr><td>Argoverse 2 val (160-stride)</td><td>1.0777x</td><td>1.0494x</td><td><code>n = 1,447</code> matched boxes (512-sample split: <code>1.0821x</code>, <code>n = 3,136</code>)</td></tr>
+<tr><td>PandaSet val (160-stride)</td><td>1.0554x</td><td>1.0250x</td><td><code>n = 2,488</code> matched boxes (512-sample split: <code>0.9983x</code>, <code>n = 11,349</code>)</td></tr>
+<tr><td>Zero-shot held-out truck drives (mean of 4 medians)</td><td>1.482x</td><td>1.4022x</td><td>Drive A <code>1.7378x</code>, Drive B <code>1.0141x</code>, Drive C <code>1.2736x</code>, Drive D <code>1.5831x</code></td></tr>
+</tbody>
+</table>
+<p><strong>Stage 2 locked 14-drive truck validation (two seeds, zero camera warp).</strong> Frozen Pillar A <code>v8.1</code> matched <code>v8</code>'s 9 cleared individual gates and 1 remaining regression (<code>anti_cheat_moving_auc_ok = True</code>, <code>orin_budget_ok = True</code>, overall <code>passes = False</code> due to near-range in-path F1 under 40 m staying at <code>0.8834</code> against the <code>0.9055</code> baseline despite <code>0.9467</code> AP). Across two seeds, <code>v8.1</code> lowered parked false motion above 0.5 m/s from <code>0.367</code> to <code>0.3369</code>, hit <code>0.000</code> turned parked-vehicle motion on both seeds, cut stop-sign range MAE to <code>6.9424 m</code> (below the <code>7.0836 m</code> baseline; median detection distance <code>102.9 m</code>, bearing MAE <code>0.383 deg</code>), and lowered closing TTC log MAE to <code>0.4237</code>:</p>
+<table>
+<thead><tr><th scope="col">Locked 14-drive validation metric</th><th scope="col"><code>v8</code> (2-seed mean)</th><th scope="col"><code>v8.1</code> (2-seed mean)</th><th scope="col">Spread and gate status</th></tr></thead>
+<tbody>
+<tr><td>Parked false motion &gt;0.5 m/s</td><td>0.367</td><td>0.3369</td><td>Spread <code>0.0470</code> (0.3604 / 0.3134); cleared (baseline <code>0.8398</code>)</td></tr>
+<tr><td>Parked false motion &gt;1.0 m/s / speed MAE</td><td>not in v8 table</td><td>0.3147 / 1.5782 m/s</td><td>Spreads <code>0.0257</code> / <code>0.2420 m/s</code>; cleared (baseline <code>0.7526</code> / <code>4.1697 m/s</code>)</td></tr>
+<tr><td>Parked-vs-moving AUC</td><td>0.841</td><td>0.8261</td><td>Spread <code>0.0137</code>; cleared (<code>anti_cheat_moving_auc_ok = True</code>)</td></tr>
+<tr><td>Turned parked-vehicle motion</td><td>0.014</td><td>0.000</td><td>Exact <code>0.0</code> on both seeds</td></tr>
+<tr><td>Stop-sign recall (all / 40 to 80 m / 80 m+)</td><td>0.810 / 0.788 / not logged</td><td>0.7991 / 0.7575 / 0.5107</td><td>Spreads <code>0.0071 / 0.0003 / 0.0214</code>; non-regressed</td></tr>
+<tr><td>Stop-sign range MAE (all / 40 to 80 m) / median range</td><td>7.09 m / not logged / 98.9 m</td><td>6.9424 m / 8.2450 m / 102.9 m</td><td>Below <code>7.0836 m</code> baseline; bearing MAE <code>0.383 deg</code></td></tr>
+<tr><td>In-path AP (&lt;40 m / 40 to 80 m)</td><td>0.949 / 0.935</td><td>0.9467 / 0.9367</td><td>Spreads <code>0.0057 / 0.0017</code>; both cleared</td></tr>
+<tr><td>In-path F1 (&lt;40 m / 40 to 80 m)</td><td>0.884 / 0.858</td><td>0.8834 / 0.8610</td><td><code>&lt;40 m</code> is the sole remaining regression vs <code>0.9055</code> baseline</td></tr>
+<tr><td>Closing TTC log MAE / stops-behind range MAE</td><td>0.436 / 11.03 m</td><td>0.4237 / 11.80 m</td><td>Closing TTC cleared; stops-behind spread <code>1.74 m</code></td></tr>
+<tr><td>Road-edge MAE / junction miss / lane center MAE</td><td>0.301 m / 0.058 / 0.374 m</td><td>0.3084 m / 0.0584 / 0.3853 m</td><td>Edge MAE and junction miss cleared (baseline <code>1.2844 m</code> / <code>0.1834</code>)</td></tr>
+</tbody>
+</table>
+<p><strong>ONNX TensorRT 10.3 FP16 parity, runtime budget, replay, and corpus token extraction.</strong> Exporting seed 42 passed the TensorRT 10.3 op whitelist (<code>2,153</code> nodes, <code>0</code> forbidden ops, <code>max_abs_diff = 2.96e-05</code> against <code>atol = 1e-4</code>). Desktop RTX 3090 FP16 CUDA-Graph latency measured <code>3.828 ms</code> <code>p50</code> and <code>4.109 ms</code> <code>p95</code> with <code>46.3 MB</code> VRAM. Analytical Orin NX estimates are <code>4.50 ms</code> <code>p95</code> roofline for the extra scene-HR heads (<code>11.68 ms</code> roofline total with the frozen DINOv3 backbone, and <code>16.5 ms</code> conservative hardware-scaled heads-only estimate); actual on-device Orin NX <code>trtexec</code> timing has not been measured yet. Replaying a 50 s recorded drive segment (397 frames, <code>plucker_native</code>) recorded <code>0</code> history resets, <code>34</code> unique tracks, <code>3,968</code> traffic-light entries, <code>219</code> stop-sign entries, and <code>147</code> truck entries. All 367,544 multi-height training frames were stamped with frozen <code>v8.1</code> <code>144x512</code> tokens with zero non-finite entries.</p>
+<h2>What it does not show</h2>
+<ul>
+<li>Overall locked 14-drive validation remains <code>passes = False</code> because near-range in-path F1 under 40 m (<code>0.8834</code>) stays below the <code>0.9055</code> baseline despite high AP (<code>0.9467</code>).</li>
+<li>Stops-behind range MAE rose from <code>11.03 m</code> (<code>v8</code>) to <code>11.80 m</code> with wide seed spread (<code>1.74 m</code>), and zero-shot truck depth overestimation dropped only from <code>1.482x</code> to <code>1.4022x</code>.</li>
+<li>All Orin NX latency numbers (<code>4.50 ms</code> roofline heads, <code>11.68 ms</code> roofline total, <code>16.5 ms</code> hardware-scaled heads) are analytical estimates from desktop RTX 3090 timings; actual on-device Jetson TensorRT engine build and latency benchmarking are deferred until the truck is powered on.</li>
+<li>Nothing has been deployed to the truck.</li>
+</ul>

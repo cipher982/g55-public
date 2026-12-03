@@ -44,9 +44,9 @@
    "p"
   ],
   [
-   "Does camera-agnostic Pillar A v8 (plucker_native) paired with unfrozen on-policy Head-Side HR v3 clear the +0.08 gain and 3.0% off-road bar under map drift on 60 scenes, untouched 147-scene validation, and on-device Orin NX benchmarks?",
+   "Does camera-agnostic Pillar A v8.1 (plucker_native) paired with unfrozen on-policy Head-Side HR trained on a clean Boreas-free Argoverse 2 plus DAgger mix clear the +0.08 gain and 3.0% off-road bar under map drift on 60 scenes, untouched 147-scene validation, and on-device Orin NX benchmarks?",
    "camera-agnostic 3D scene view and closed-loop coarse-map route following",
-   "two-seed 60-scene clean/drift AlpaSim runs, on-device Orin NX trtexec timing, and single-shot 147-scene validation",
+   "Boreas-free AV2+DAgger verification run, two-seed 60-scene clean/drift/visor AlpaSim runs, on-device Orin NX trtexec timing, and single-shot 147-scene validation",
    "p"
   ]
  ]

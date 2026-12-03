@@ -1,6 +1,6 @@
 {
  "_doc": "The front page's 'Since December 2025' section. commits: commits per month to the project's private repository (git log on main, counted 2026-11-06; the last month is partial, to 'counted'). milestones: dated, each from the private build log or git history, rewritten under public/AGENTS.md's Boundary. Each milestone: date, text, domain (truck.json domains, or empty).",
- "counted": "2026-12-02",
+ "counted": "2026-12-03",
  "commits": [
   [
    "2025-12",
@@ -52,7 +52,7 @@
   ],
   [
    "2026-12",
-   52
+   67
   ]
  ],
  "milestones": [
@@ -154,6 +154,16 @@
   [
    "2026-12-02",
    "Closed-loop 1.80 m visor-mount baseline matrix (all pre-Option-C models at 0.74 to 0.75) and 80-rollout noise check (+/-0.0354 SE) complete; pre-launch audit moves w_drift_consist = 0.25 to provisional and 367,544 multi-height plucker_native frames are verified.",
+   "p"
+  ],
+  [
+   "2026-12-03",
+   "Zero-warp Pillar A v8.1 tightens public metric depth (1.0494x AV2, 1.0250x PandaSet), clears 9 individual truck validation gates (overall passes = False, 1 regression left), cuts parked false motion to 0.3369 with 0.000 turned motion, and stamps 367,544 multi-height token frames.",
+   "p"
+  ],
+  [
+   "2026-12-03",
+   "Two-seed Pillar B v3.1 regresses to 0.6877 Head-HR / 0.6850 No-HR on 60-scene AlpaSim; forensic autopsy traces the drop to Boreas-RT 79 deg camera base_action bias (+0.42 to +1.04 m/s²), straight-road longitudinal unblocking, and 2x step repeat-corridor overfitting. Pre-registered 4-model blinded forecast ledger scored.",
    "p"
   ]
  ]
